@@ -249,8 +249,16 @@ th.orden.desc::after { content: ' ▼'; font-size: .7em; }
 button:focus:not(:focus-visible) { outline: none; }
 
 /* Barra superior: Ajustes a la derecha; en pantallas estrechas el menú se desplaza en horizontal en vez de ocupar varias líneas */
-.topbar nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-.topbar nav::-webkit-scrollbar { display: none; }
+.topbar nav { flex-wrap: nowrap; overflow-x: auto; min-width: 0; scrollbar-width: thin; scroll-behavior: smooth;
+  /* difuminado en el borde que tiene más pestañas ocultas (clases puestas por app.js) */ }
+.topbar nav::-webkit-scrollbar { height: 4px; }
+.topbar nav::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+.topbar nav.mas-dcha { mask-image: linear-gradient(to right, #000 85%, transparent); }
+.topbar nav.mas-izda { mask-image: linear-gradient(to left, #000 85%, transparent); }
+.topbar nav.mas-izda.mas-dcha { mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); }
+.topbar > * { flex-shrink: 0; }
+.topbar > nav { flex-shrink: 1; }
+@media (max-width: 1150px) { .nav { padding-left: .55rem; padding-right: .55rem; } }
 .nav { white-space: nowrap; }
 .nav-ajustes { flex: none; }
 

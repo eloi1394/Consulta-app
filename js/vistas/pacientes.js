@@ -4,7 +4,7 @@ import { esProgramada } from '../calculos.js';
 import {
   store, money, today, fmtDate, esc, num, sum, uid, byName,
   getPaciente, nombrePaciente, esEmpresa, empresas, getClinica, nombreClinica, fmtNum, ui,
-  kpi, linkFicha, getFactura, findIn,
+  kpi, linkFicha, getFactura, findIn, podarSel, thSel, tdSel, claseSel, barraBorrar,
 } from './comun.js';
 import { matches, openForm, mostrar, ponerEtiqueta } from './formularios.js';
 import { seccionFicha } from './cuestionarios.js';
@@ -108,17 +108,19 @@ export function viewPacientes() {
   // Texto en el que se busca: nombre, clínica, teléfono y email.
   const buscable = (p) => [p.nombre, origen(p), p.telefono, p.email].filter(Boolean).join(' ');
   const q = ui.buscarPaciente;
+  const sel = podarSel(lista.map((p) => p.id));
   return `
   <div class="toolbar"><h2>Pacientes</h2>
     <input type="search" class="buscar" data-buscar="pacientes" placeholder="Buscar por nombre, clínica, teléfono…" value="${esc(q)}" autocomplete="off">
     <span class="muted small" data-buscar-n></span>
     <span class="spacer"></span><button data-action="nueva-empresa">+ Nueva empresa</button><button class="primary" data-action="nuevo-paciente">+ Nuevo paciente</button></div>
   <section class="card">
+  ${barraBorrar(sel.size)}
   ${lista.length ? `<table class="ordenable">
-    <thead><tr><th>Nombre</th><th>Clínica / empresa</th><th>Teléfono</th><th class="num">Sesiones</th><th>Última</th><th class="num">Pendiente</th><th></th></tr></thead>
+    <thead><tr>${thSel(lista.map((p) => p.id))}<th>Nombre</th><th>Clínica / empresa</th><th>Teléfono</th><th class="num">Sesiones</th><th>Última</th><th class="num">Pendiente</th><th></th></tr></thead>
     <tbody>${lista.map((p) => { const s = stats(p.id); return `
-      <tr class="${p.activo ? '' : 'archived'}" data-q="${esc(buscable(p))}" ${q && !matches(buscable(p), q) ? 'hidden' : ''}>
-        <td><a href="#" data-action="ver-ficha" data-id="${p.id}">${esc(p.nombre)}</a>${p.activo ? '' : ' <span class="tag">archivado</span>'}</td>
+      <tr class="${p.activo ? '' : 'archived'} ${claseSel(p.id)}" data-q="${esc(buscable(p))}" ${q && !matches(buscable(p), q) ? 'hidden' : ''}>
+        ${tdSel(p.id)}<td><a href="#" data-action="ver-ficha" data-id="${p.id}">${esc(p.nombre)}</a>${p.activo ? '' : ' <span class="tag">archivado</span>'}</td>
         <td>${esEmpresa(p) ? '<span class="tag">empresa</span>' : (origen(p) === 'Particular' ? '<span class="muted">Particular</span>' : esc(origen(p)))}</td>
         <td>${esc(p.telefono)}</td>
         <td class="num">${s.n}</td>

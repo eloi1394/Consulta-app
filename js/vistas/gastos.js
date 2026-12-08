@@ -5,6 +5,7 @@ import {
 import {
   store, money, today, fmtDate, esc, num, sum, uid,
   fmtNum, CATEGORIAS, prefijo, nombrePeriodo, periodoInput, findIn,
+podarSel, thSel, tdSel, claseSel, barraBorrar, ui,
 } from './comun.js';
 import { openForm, mostrar } from './formularios.js';
 
@@ -59,21 +60,24 @@ export function viewGastos() {
   const provs = provisionesDelPeriodo();
   const cfg = provisionCfg(store.data);
   const totProv = provs.reduce((a, p) => a + p.importe, 0);
+  // La selección abarca los gastos del periodo y los gastos periódicos (dos tablas, una misma barra en cada una).
+  const sel = podarSel([...lista, ...store.data.recurrentes].map((x) => x.id));
   return `
   <div class="toolbar"><h2>Gastos</h2>${periodoInput()}<span class="spacer"></span><button data-action="nuevo-recurrente">+ Gasto periódico</button><button class="primary" data-action="nuevo-gasto">+ Nuevo gasto</button></div>
   <section class="card">
+  ${barraBorrar(sel.size)}
   ${lista.length || provs.length ? `<table class="ordenable">
-    <thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th class="num">Importe</th><th></th></tr></thead>
+    <thead><tr>${thSel(lista.map((g) => g.id))}<th>Fecha</th><th>Concepto</th><th>Categoría</th><th class="num">Importe</th><th></th></tr></thead>
     <tbody>${provs.map((p) => `
       <tr class="auto" title="Base: ${esc(money(p.base))}${p.retenido ? ` · IRPF retenido: ${esc(money(p.retenido))}` : ''}">
-        <td>${fmtDate(p.fecha)}</td><td>Provisión Hacienda ${p.trimestre}T ${p.anio} ${estadoProvision(p)}</td>
+        <td></td><td>${fmtDate(p.fecha)}</td><td>Provisión Hacienda ${p.trimestre}T ${p.anio} ${estadoProvision(p)}</td>
         <td class="muted">${p.manual ? `Calculado: ${money(p.calculado)}` : `Automático · ${descProvision(cfg)}`}</td><td class="num">${money(p.importe)}</td>
         <td class="right"><button class="ghost" data-action="ajustar-provision" data-id="${p.clave}">${p.pagado ? 'Editar' : 'Ajustar / pagar'}</button></td></tr>`).join('')}
     ${lista.map((g) => `
-      <tr><td>${fmtDate(g.fecha)}</td><td>${esc(g.concepto)}${g.recurrenteId ? ' <span class="tag" title="Creado por un gasto periódico">periódico</span>' : ''}</td><td class="muted">${esc(g.categoria)}</td><td class="num">${money(g.importe)}</td>
+      <tr class="${claseSel(g.id)}">${tdSel(g.id)}<td>${fmtDate(g.fecha)}</td><td>${esc(g.concepto)}${g.recurrenteId ? ' <span class="tag" title="Creado por un gasto periódico">periódico</span>' : ''}</td><td class="muted">${esc(g.categoria)}</td><td class="num">${money(g.importe)}</td>
       <td class="right"><button class="ghost" data-action="editar-gasto" data-id="${g.id}">Editar</button></td></tr>`).join('')}
     </tbody>
-    <tfoot><tr><td colspan="3">Total${totProv ? ` (gastos ${money(sum(lista))} + provisión ${money(totProv)})` : ''}</td><td class="num">${money(sum(lista) + totProv)}</td><td></td></tr></tfoot>
+    <tfoot><tr><td colspan="4">Total${totProv ? ` (gastos ${money(sum(lista))} + provisión ${money(totProv)})` : ''}</td><td class="num">${money(sum(lista) + totProv)}</td><td></td></tr></tfoot>
   </table>` : `<p class="empty">No hay gastos en ${nombrePeriodo()}.</p>`}
   <p class="muted small">${cfg.activo && cfg.pct
     ? `La provisión para Hacienda (${descProvision(cfg)}) es aproximada y se apunta sola el último día de cada trimestre. `
@@ -92,16 +96,17 @@ export function seccionRecurrentes() {
   return `
   <section class="card">
     <h3>Gastos periódicos</h3>
+    ${barraBorrar(ui.sel.size)}
     ${rs.length ? `<table class="ordenable">
-      <thead><tr><th>Concepto</th><th>Categoría</th><th>Frecuencia</th><th class="num">Importe</th><th>Próximo cargo</th><th class="num">Al año</th><th></th></tr></thead>
+      <thead><tr>${thSel(rs.map((r) => r.id))}<th>Concepto</th><th>Categoría</th><th>Frecuencia</th><th class="num">Importe</th><th>Próximo cargo</th><th class="num">Al año</th><th></th></tr></thead>
       <tbody>${rs.map((r) => `
-        <tr class="${r.activo ? '' : 'archived'}">
-          <td>${esc(r.concepto)}${r.activo ? '' : ' <span class="tag">pausado</span>'}</td><td class="muted">${esc(r.categoria)}</td>
+        <tr class="${r.activo ? '' : 'archived'} ${claseSel(r.id)}">
+          ${tdSel(r.id)}<td>${esc(r.concepto)}${r.activo ? '' : ' <span class="tag">pausado</span>'}</td><td class="muted">${esc(r.categoria)}</td>
           <td>${NOMBRE_FRECUENCIA[r.frecuencia] || r.frecuencia}</td><td class="num">${money(r.importe)}</td>
           <td>${fmtDate(proximoCargo(r, hoy)) || '<span class="muted">—</span>'}</td><td class="num">${r.activo ? money(costeAnual(r)) : '—'}</td>
           <td class="right"><button class="ghost" data-action="editar-recurrente" data-id="${r.id}">Editar</button></td>
         </tr>`).join('')}</tbody>
-      <tfoot><tr><td colspan="5">Total al año (activos)</td><td class="num">${money(totalAnual)}</td><td></td></tr></tfoot>
+      <tfoot><tr><td colspan="6">Total al año (activos)</td><td class="num">${money(totalAnual)}</td><td></td></tr></tfoot>
     </table>` : '<p class="empty">Ninguno todavía. Ejemplos: cuota de autónomos, alquiler de la consulta, colegio profesional, seguro.</p>'}
     <p class="muted small">Cada cargo se apunta solo como gasto cuando llega su fecha. Luego se puede editar o borrar como cualquier gasto
       (un cargo borrado no vuelve a aparecer). Cambiar el importe aquí afecta a los próximos cargos, no a los ya apuntados.</p>

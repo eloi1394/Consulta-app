@@ -3,7 +3,7 @@ import { comisionDe } from '../store.js';
 import {
   store, modal, money, today, fmtDate, esc, num, sum,
   uid, byName, esEmpresa, sumCom, sumNeto, condicion, ui, renderView,
-  prefijo, nombrePeriodo, periodoInput, findIn,
+  prefijo, nombrePeriodo, periodoInput, findIn, podarSel, thSel, tdSel, claseSel, barraBorrar,
 } from './comun.js';
 import { norm, openForm, ponerEtiqueta } from './formularios.js';
 
@@ -17,20 +17,22 @@ export function viewClinicas() {
     return `<td class="num">${pac}</td><td class="num">${ses.length}</td><td class="num">${money(sum(ses))}</td>
       <td class="num">${money(sumCom(ses))}</td><td class="num"><strong>${money(sumNeto(ses))}</strong></td>`;
   };
+  const sel = podarSel(lista.map((c) => c.id));
   const particular = delMes.some((s) => !s.clinicaId) || d.pacientes.some((p) => p.activo && !p.clinicaId);
   return `
   <div class="toolbar"><h2>Clínicas</h2>${periodoInput()}<span class="spacer"></span><button class="primary" data-action="nueva-clinica">+ Nueva clínica</button></div>
   <section class="card">
+  ${barraBorrar(sel.size)}
   ${lista.length ? `<table class="ordenable">
-    <thead><tr><th>Clínica</th><th>Condiciones</th><th class="num">Pacientes activos</th><th class="num">Sesiones (${nombrePeriodo()})</th><th class="num">Bruto</th><th class="num">Comisión</th><th class="num">Neto</th><th></th></tr></thead>
+    <thead><tr>${thSel(lista.map((c) => c.id))}<th>Clínica</th><th>Condiciones</th><th class="num">Pacientes activos</th><th class="num">Sesiones (${nombrePeriodo()})</th><th class="num">Bruto</th><th class="num">Comisión</th><th class="num">Neto</th><th></th></tr></thead>
     <tbody>${lista.map((c) => `
-      <tr class="${c.activo ? '' : 'archived'}">
-        <td><a href="#" data-action="ver-clinica" data-id="${c.id}">${esc(c.nombre)}</a>${c.activo ? '' : ' <span class="tag">archivada</span>'}</td>
+      <tr class="${c.activo ? '' : 'archived'} ${claseSel(c.id)}">
+        ${tdSel(c.id)}<td><a href="#" data-action="ver-clinica" data-id="${c.id}">${esc(c.nombre)}</a>${c.activo ? '' : ' <span class="tag">archivada</span>'}</td>
         <td>${condicion(c)}${c.notas ? `<div class="muted small">${esc(c.notas)}</div>` : ''}</td>
         ${fila(c)}
         <td class="right"><button class="ghost" data-action="editar-clinica" data-id="${c.id}">Editar</button></td>
       </tr>`).join('')}
-      ${particular ? `<tr><td><a href="#" data-action="ver-clinica" data-id="particular">Particular</a></td><td class="muted">Sin comisión</td>${fila(null)}<td></td></tr>` : ''}
+      ${particular ? `<tr><td></td><td><a href="#" data-action="ver-clinica" data-id="particular">Particular</a></td><td class="muted">Sin comisión</td>${fila(null)}<td></td></tr>` : ''}
     </tbody></table>` : '<p class="empty">Aún no hay clínicas. Añade las clínicas con las que trabaja y sus condiciones.</p>'}
   </section>`;
 }

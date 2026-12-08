@@ -86,6 +86,7 @@ const el = () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : (k === 'querySe
 globalThis.document = { getElementById: el, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.location = { protocol: 'http:' };
+globalThis.window = { addEventListener() {} };
 try { await import(pathToFileURL(join(RAIZ, 'js/app.js')).href); ok(true, 'js/app.js y todos sus módulos se cargan'); }
 catch (e) { ok(false, `js/app.js no se carga: ${e.message}`); }
 

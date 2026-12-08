@@ -2,7 +2,10 @@
 // Al pasar un test se rellena en la vista 'pase' (oculta en el menú), que sirve también para ver y editar uno guardado.
 import { CATALOGO, getTest } from '../catalogo-tests.js';
 import { puntuar, opcionesDe, puntua, puntosVisibles, textoBusqueda, caducaEl, caducados, DIAS_SIN_PACIENTE } from '../cuestionarios.js';
-import { store, ui, esc, fmtDate, today, uid, byName, esEmpresa, getPaciente, nombrePaciente, linkFicha, renderView, findIn } from './comun.js';
+import {
+  store, ui, esc, fmtDate, today, uid, byName, esEmpresa, getPaciente, nombrePaciente, linkFicha, renderView, findIn,
+  podarSel, thSel, tdSel, claseSel, barraBorrar,
+} from './comun.js';
 import { openForm, setupCombo, matches } from './formularios.js';
 
 const ordenar = (a, b) => b.fecha.localeCompare(a.fecha) || (b.creado || '').localeCompare(a.creado || '');
@@ -18,6 +21,7 @@ export function viewCuestionarios() {
   const q = ui.buscarTest ?? '';
   const para = getPaciente(ui.cuestPaciente);
   const regs = d.cuestionarios.slice().sort(ordenar);
+  const sel = podarSel(regs.map((c) => c.id));
   const tarjeta = (t) => `
     <article class="test-card" data-qt="${esc(textoBusqueda(t))}" ${q && !matches(textoBusqueda(t), q) ? 'hidden' : ''}>
       <div><strong>${esc(t.nombre)}</strong> <span class="muted small">· ${esc(t.mide)}</span></div>
@@ -27,8 +31,8 @@ export function viewCuestionarios() {
     </article>`;
   const fila = (c) => {
     const t = getTest(c.testId);
-    return `<tr>
-      <td data-orden="${c.fecha}">${fmtDate(c.fecha)}</td>
+    return `<tr class="${claseSel(c.id)}">
+      ${tdSel(c.id)}<td data-orden="${c.fecha}">${fmtDate(c.fecha)}</td>
       <td>${esc(t?.nombre ?? c.testId)}</td>
       <td>${c.pacienteId ? linkFicha(c.pacienteId) : `<span class="tag warn">sin paciente</span> <span class="small muted">se borra el ${fmtDate(caducaEl(c))}</span>`}</td>
       <td class="num" data-orden="${c.total}">${c.total}${t ? ` <span class="muted small">/ ${puntuar(t, {}).max}</span>` : ''}</td>
@@ -45,8 +49,9 @@ export function viewCuestionarios() {
   <p class="empty" data-tests-vacio ${!q || CATALOGO.some((t) => matches(textoBusqueda(t), q)) ? 'hidden' : ''}>Ningún test coincide con la búsqueda.</p>
   <section class="card">
     <h3>Pasados</h3>
+    ${barraBorrar(sel.size)}
     ${regs.length ? `<table class="ordenable">
-      <thead><tr><th>Fecha</th><th>Test</th><th>Paciente</th><th class="num">Puntuación</th><th>Nivel</th><th></th></tr></thead>
+      <thead><tr>${thSel(regs.map((c) => c.id))}<th>Fecha</th><th>Test</th><th>Paciente</th><th class="num">Puntuación</th><th>Nivel</th><th></th></tr></thead>
       <tbody>${regs.map(fila).join('')}</tbody></table>` : '<p class="empty">Aún no se ha pasado ningún cuestionario.</p>'}
     <p class="muted small">Los que se pasan sin paciente se borran solos a los ${DIAS_SIN_PACIENTE} días si no se asignan a nadie.
       Las respuestas son datos de salud: se guardan cifradas como el resto.</p>

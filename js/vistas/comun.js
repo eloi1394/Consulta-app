@@ -66,9 +66,9 @@ export function renderView() {
   main.innerHTML = vista();
   despues?.();
   ordenarTablas();
-  alDibujar.forEach((f) => f());
   const activa = { ficha: 'pacientes', pase: 'cuestionarios' }[ui.view] ?? ui.view;
   document.querySelectorAll('.nav').forEach((b) => b.classList.toggle('active', b.dataset.id === activa));
+  alDibujar.forEach((f) => f());
 }
 
 // ---------- tablas ordenables ----------
@@ -108,6 +108,16 @@ export function clicOrden(th) {
   ui.orden[clave] = { th: th.cellIndex, dir: prev?.th === th.cellIndex ? -prev.dir : 1 };
   renderView();
 }
+
+// ---------- selección múltiple (casillas en las tablas) ----------
+// ui.sel guarda los ids marcados. Cada vista olvida lo que ya no se ve (podarSel) y app.js gestiona los clics.
+export const podarSel = (ids) => { const v = new Set(ids); ui.sel = new Set([...ui.sel].filter((id) => v.has(id))); return ui.sel; };
+export const thSel = (ids) => `<th class="sel"><input type="checkbox" data-sel-todas ${ids.length && ids.every((id) => ui.sel.has(id)) ? 'checked' : ''} aria-label="Seleccionar todas"></th>`;
+export const tdSel = (id) => `<td class="sel"><input type="checkbox" data-sel="${id}" ${ui.sel.has(id) ? 'checked' : ''} aria-label="Seleccionar"></td>`;
+export const claseSel = (id) => (ui.sel.has(id) ? 'seleccionada' : '');
+// Barra que aparece al marcar algo: cuántos y "Borrar".
+export const barraBorrar = (n) => (n ? `<div class="barra-sel activa"><strong>${n} ${n === 1 ? 'seleccionado' : 'seleccionados'}</strong>
+  <button class="danger" data-action="borrar-sel">Borrar ${n}</button><button class="ghost" data-action="sel-ninguna">Quitar selección</button></div>` : '');
 
 export const kpi = (label, value, cls = '') => `<div class="kpi ${cls}"><span>${label}</span><strong>${value}</strong></div>`;
 // Mes en español ("diciembre 2026") sea cual sea el idioma del navegador; al pulsarlo se abre el selector nativo.

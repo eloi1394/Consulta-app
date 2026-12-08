@@ -23,6 +23,7 @@ import {
 import { VERSION } from './version.js';
 import { vigilarVersion, pintarAvisoVersion } from './actualizacion.js';
 import { problemaPassword } from './password.js';
+import { borrarSeleccion } from './vistas/seleccion.js';
 
 const $app = document.getElementById('app');
 
@@ -41,7 +42,38 @@ Object.assign(VIEWS, {
   ficha: ['Ficha', viewFicha],
   pase: ['Cuestionario', viewPase],
 });
-alDibujar.push(pintarAvisoCopia, pintarAvisoVersion);
+alDibujar.push(pintarAvisoCopia, pintarAvisoVersion, ajustarMenu);
+
+// ---------- menú en ventanas estrechas ----------
+// Si no caben las pestañas, el menú se desplaza de lado: con el ratón (rueda), el trackpad o el dedo.
+// Los bordes se difuminan cuando hay pestañas ocultas por ese lado, y la pestaña activa se deja siempre a la vista.
+function bordesMenu(nav) {
+  const max = nav.scrollWidth - nav.clientWidth;
+  nav.classList.toggle('mas-izda', nav.scrollLeft > 2);
+  nav.classList.toggle('mas-dcha', nav.scrollLeft < max - 2);
+}
+function ajustarMenu() {
+  const nav = document.querySelector('.topbar nav');
+  if (!nav) return;
+  if (!nav.dataset.listo) {
+    nav.dataset.listo = '1';
+    nav.addEventListener('scroll', () => bordesMenu(nav), { passive: true });
+    nav.addEventListener('wheel', (e) => {
+      if (nav.scrollWidth <= nav.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      nav.scrollLeft += e.deltaY;
+    }, { passive: false });
+  }
+  const activa = nav.querySelector('.nav.active');
+  if (activa) {
+    const a = activa.offsetLeft - nav.offsetLeft;
+    if (a < nav.scrollLeft || a + activa.offsetWidth > nav.scrollLeft + nav.clientWidth) {
+      nav.scrollLeft = a - (nav.clientWidth - activa.offsetWidth) / 2;
+    }
+  }
+  bordesMenu(nav);
+}
+window.addEventListener('resize', ajustarMenu);
 
 // Vistas que no salen en el menú (se abren desde otra).
 const OCULTAS = new Set(['ficha', 'pase']);
@@ -126,6 +158,7 @@ document.addEventListener('click', async (e) => {
     case 'nav':
       if (ui.view === 'pase' && ui.pase?.sucio && !confirm('Hay respuestas sin guardar. ¿Salir sin guardarlas?')) break;
       if (ui.view === 'pase') ui.pase = null;
+      if (ui.view !== id) ui.sel.clear();
       ui.view = id; renderView(); if (await aplicarRecurrentes()) renderView(); break;
     case 'nuevo-recurrente': formRecurrente(); break;
     case 'editar-recurrente': formRecurrente(d.recurrentes.find((r) => r.id === id)); break;
@@ -171,6 +204,7 @@ document.addEventListener('click', async (e) => {
     case 'lote-facturar': formLote(); break;
     case 'lote-pagado': await store.update((dd) => { for (const s of dd.sesiones) if (ui.sel.has(s.id) && s.importe > 0) s.pagado = id === '1'; }); renderView(); break;
     case 'sel-ninguna': ui.sel.clear(); renderView(); break;
+    case 'borrar-sel': await borrarSeleccion(); break;
     case 'sel-sin-facturar': {
       for (const tr of document.querySelectorAll('#view [data-sel]')) {
         const s = d.sesiones.find((x) => x.id === tr.dataset.sel);
@@ -215,13 +249,14 @@ document.addEventListener('change', (e) => {
 document.addEventListener('click', (e) => {
   const todas = e.target.closest?.('[data-sel-todas]');
   if (todas) {
-    const ids = [...document.querySelectorAll('#view [data-sel]')].map((c) => c.dataset.sel);
-    if (todas.checked) ids.forEach((id) => ui.sel.add(id)); else ui.sel.clear();
+    // Solo las filas de esa tabla que se ven (p. ej. no las ocultas por la búsqueda de pacientes).
+    const ids = [...todas.closest('table').querySelectorAll('[data-sel]')].filter((c) => !c.closest('tr')?.hidden).map((c) => c.dataset.sel);
+    ids.forEach((id) => (todas.checked ? ui.sel.add(id) : ui.sel.delete(id)));
     renderView(); return;
   }
   const c = e.target.closest?.('[data-sel]');
   if (!c) return;
-  const ids = [...document.querySelectorAll('#view [data-sel]')].map((x) => x.dataset.sel);
+  const ids = [...c.closest('table').querySelectorAll('[data-sel]')].filter((x) => !x.closest('tr')?.hidden).map((x) => x.dataset.sel);
   const i = ids.indexOf(c.dataset.sel);
   const j = e.shiftKey && ui.selUltima ? ids.indexOf(ui.selUltima) : -1;
   const rango = j >= 0 ? ids.slice(Math.min(i, j), Math.max(i, j) + 1) : [c.dataset.sel];

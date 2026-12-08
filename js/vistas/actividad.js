@@ -47,8 +47,9 @@ export function viewSesiones() {
       <button class="primary" data-action="lote-facturar" ${selFacturables.length ? '' : 'disabled'}>Facturar ${selFacturables.length || ''}</button>
       <button data-action="lote-pagado" data-id="1" ${selDinero.length ? '' : 'disabled'}>Marcar cobradas</button>
       <button data-action="lote-pagado" data-id="0" ${selDinero.length ? '' : 'disabled'}>Marcar pendientes</button>
+      <button class="danger" data-action="borrar-sel">Borrar ${sel.length}</button>
       <button class="ghost" data-action="sel-ninguna">Quitar selección</button>`
-    : '<span class="muted small">Marca varias sesiones para facturarlas o cobrarlas de una vez (Mayús + clic marca un rango).</span>'}
+    : '<span class="muted small">Marca varias sesiones para facturarlas, cobrarlas o borrarlas de una vez (Mayús + clic marca un rango).</span>'}
     <span class="spacer"></span>
     <button class="ghost small" data-action="sel-sin-facturar">Seleccionar las sin facturar</button>
   </div>`;

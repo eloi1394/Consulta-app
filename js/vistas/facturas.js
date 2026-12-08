@@ -7,6 +7,7 @@ import {
   store, modal, money, today, fmtDate, esc, sum, uid,
   byName, getPaciente, nombrePaciente, esEmpresa, fmtNum, ui, renderView, prefijo, nombrePeriodo,
   periodoInput, getFactura, findIn,
+  podarSel, thSel, tdSel, claseSel, barraBorrar,
 } from './comun.js';
 import { setupCombo, openForm, mostrar } from './formularios.js';
 
@@ -26,22 +27,24 @@ export function viewFacturas() {
   const acciones = (f) => `<button class="ghost" data-action="ver-factura" data-id="${f.id}">PDF</button>
     ${f.tipo === 'ordinaria' && f.estado === 'emitida' ? `<button class="ghost" data-action="anular-factura" data-id="${f.id}">Anular</button>` : ''}
     <button class="ghost danger-text" data-action="borrar-factura" data-id="${f.id}">Borrar</button>`;
+  const sel = podarSel(lista.map((f) => f.id));
   const sinFacturar = d.sesiones.filter((x) => !x.facturaId && !x.seguimiento && x.importe > 0 && x.fecha.startsWith(prefijo())).length;
   return `
   <div class="toolbar"><h2>Facturas</h2>${periodoInput()}<span class="spacer"></span>
     <button class="primary" data-action="nueva-factura">+ Nueva factura</button></div>
   ${!cfg.nombre || !cfg.nif ? '<p class="card warn-box">Antes de emitir, rellena tus datos de facturación en <a href="#" data-action="nav" data-id="ajustes">Ajustes</a>.</p>' : ''}
   <section class="card">
+  ${barraBorrar(sel.size)}
   ${lista.length ? `<div class="scroll"><table class="ordenable">
-    <thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th class="num">Base</th><th class="num">IRPF</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead>
+    <thead><tr>${thSel(lista.map((f) => f.id))}<th>Número</th><th>Fecha</th><th>Cliente</th><th class="num">Base</th><th class="num">IRPF</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead>
     <tbody>${lista.map((f) => `
-      <tr class="${f.estado === 'anulada' ? 'archived' : ''}">
-        <td><a href="#" data-action="ver-factura" data-id="${f.id}">${esc(f.numero)}</a>${f.simplificada ? ' <span class="tag" title="Factura simplificada">simplificada</span>' : ''}</td><td>${fmtDate(f.fecha)}</td><td>${esc(nombreCliente(f))}${f.cliente?.anonimo ? ' <span class="muted small" title="El nombre no sale en la factura">(sin nombre en la factura)</span>' : ''}</td>
+      <tr class="${f.estado === 'anulada' ? 'archived' : ''} ${claseSel(f.id)}">
+        ${tdSel(f.id)}<td><a href="#" data-action="ver-factura" data-id="${f.id}">${esc(f.numero)}</a>${f.simplificada ? ' <span class="tag" title="Factura simplificada">simplificada</span>' : ''}</td><td>${fmtDate(f.fecha)}</td><td>${esc(nombreCliente(f))}${f.cliente?.anonimo ? ' <span class="muted small" title="El nombre no sale en la factura">(sin nombre en la factura)</span>' : ''}</td>
         <td class="num">${money(f.base)}</td><td class="num muted">${f.irpf ? money(-f.irpf) : '—'}</td><td class="num"><strong>${money(f.total)}</strong></td>
         <td>${estado(f)}</td><td class="right nowrap">${acciones(f)}</td>
       </tr>`).join('')}
     </tbody>
-    <tfoot><tr><td colspan="3">${lista.length} facturas (sumando anuladas y rectificativas se compensan)</td>
+    <tfoot><tr><td colspan="4">${lista.length} facturas (sumando anuladas y rectificativas se compensan)</td>
       <td class="num">${money(lista.reduce((a, f) => a + f.base, 0))}</td><td class="num">${money(-lista.reduce((a, f) => a + f.irpf, 0))}</td>
       <td class="num">${money(lista.reduce((a, f) => a + f.total, 0))}</td><td colspan="2"></td></tr></tfoot>
   </table></div>` : `<p class="empty">No hay facturas en ${nombrePeriodo()}.</p>`}
@@ -279,20 +282,8 @@ export async function borrarFactura(f) {
     + '\n¿Borrar?';
   if (!confirm(texto)) return;
   await store.update((dd) => {
-    const x = findIn(dd.facturas, f.id);
-    dd.facturas = dd.facturas.filter((y) => y.id !== f.id);
-    if (x.tipo === 'rectificativa') {
-      const orig = dd.facturas.find((y) => y.id === x.rectificaA);
-      if (orig) {
-        orig.estado = 'emitida'; orig.anuladaPor = '';
-        // Vuelven a la factura original las sesiones que no se hayan facturado de nuevo mientras tanto.
-        const ids = new Set(orig.lineas.map((l) => l.sesionId));
-        for (const s of dd.sesiones) if (ids.has(s.id) && !s.facturaId) s.facturaId = orig.id;
-      }
-    } else {
-      for (const s of dd.sesiones) if (s.facturaId === x.id) s.facturaId = '';
-      for (const y of dd.facturas) if (y.rectificaA === x.id) y.rectificaA = ''; // la rectificativa conserva el número
-    }
+    findIn(dd.facturas, f.id);
+    borrarFacturaEn(dd, f.id);
     renumerar(dd);
   });
   renderView();

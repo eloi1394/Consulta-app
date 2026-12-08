@@ -56,6 +56,25 @@ export function renumerar(d) {
   return cambios;
 }
 
+// Borra una factura (sin renumerar). Ordinaria: sus sesiones quedan sin facturar. Rectificativa: la original vuelve a
+// estar vigente y recupera las sesiones que no se hayan facturado de nuevo mientras tanto.
+export function borrarFacturaEn(d, id) {
+  const x = (d.facturas ?? []).find((y) => y.id === id);
+  if (!x) return;
+  d.facturas = d.facturas.filter((y) => y.id !== id);
+  if (x.tipo === 'rectificativa') {
+    const orig = d.facturas.find((y) => y.id === x.rectificaA);
+    if (orig) {
+      orig.estado = 'emitida'; orig.anuladaPor = '';
+      const ids = new Set(orig.lineas.map((l) => l.sesionId));
+      for (const s of d.sesiones ?? []) if (ids.has(s.id) && !s.facturaId) s.facturaId = orig.id;
+    }
+  } else {
+    for (const s of d.sesiones ?? []) if (s.facturaId === x.id) s.facturaId = '';
+    for (const y of d.facturas) if (y.rectificaA === x.id) y.rectificaA = ''; // la rectificativa conserva el número
+  }
+}
+
 // Qué números cambiarían si se aplicara `cambiar` a los datos (sin tocarlos). Solo facturas que ya existían.
 export function simularNumeracion(d, cambiar) {
   const copia = structuredClone({ facturas: d.facturas ?? [], sesiones: d.sesiones ?? [], ajustes: d.ajustes ?? {}, pacientes: d.pacientes ?? [] });

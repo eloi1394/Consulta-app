@@ -143,7 +143,7 @@ export async function saveProvision(form) {
 export function configFormHtml(c) {
   return `
   <form id="config-form" class="form inline-form">
-    <div class="field"><label>Usuario u organización</label><input name="owner" value="${esc(c.owner)}" placeholder="tu-usuario"></div>
+    <div class="field"><label>Usuario u organización</label><input name="owner" value="${esc(c.owner)}" autocomplete="off"></div>
     <div class="field"><label>Repositorio privado de datos</label><input name="repo" value="${esc(c.repo)}" autocomplete="off"></div>
     <div class="field"><label>Rama</label><input name="branch" value="${esc(c.branch || 'main')}"></div>
     <div class="field"><label>Archivo</label><input name="path" value="${esc(c.path || 'datos.enc')}"></div>
