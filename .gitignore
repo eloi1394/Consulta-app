@@ -1,0 +1,17 @@
+datos.json
+*.json.bak
+__pycache__/
+
+# Datos reales para migrar: nunca al repo (es público)
+migracion/
+invoices/
+*.pdf
+ordenantes.json
+importar.json
+
+# Notas locales de pruebas (contraseña de la instancia de prueba)
+*.local.md
+
+# Notas internas del proyecto (nombres de clínicas, volumen de pacientes y facturas): no van al repo público
+PLAN.md
+DECISIONES.md

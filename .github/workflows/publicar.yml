@@ -1,0 +1,56 @@
+# CI/CD: en cada subida se pasan todas las pruebas; si es la rama main y todo va bien, se publica en GitHub Pages.
+# Si alguna prueba falla, NO se publica (la versión anterior sigue en línea).
+# Requisito (una vez): Settings → Pages → Build and deployment → Source: "GitHub Actions".
+name: Pruebas y publicación
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Pruebas
+        run: |
+          for f in tests/*.mjs; do
+            echo "::group::$f"
+            node "$f" || { echo "::error::Falla $f"; exit 1; }
+            echo "::endgroup::"
+          done
+
+  publicar:
+    needs: pruebas
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Preparar la web (solo los archivos de la app)
+        run: node tools/web.mjs _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: despliegue
+        uses: actions/deploy-pages@v4
