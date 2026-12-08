@@ -15,6 +15,7 @@ const { Store } = await import('../js/store.js');
 const assert = (c, m) => { if (!c) { console.error('FALLO:', m); process.exit(1); } console.log('ok -', m); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const cfg = JSON.stringify({ owner: 'u', repo: 'r', token: 't' });
+const LS_DATA_CLAVE = 'consulta.datos';
 
 // Dispositivo A (Mac)
 const lsA = mem(); lsA.setItem('consulta.config', cfg);
@@ -63,4 +64,44 @@ globalThis.localStorage = lsA;
 await A.lock();
 const A2 = new Store(); await A2.unlock('contraseña-1');
 assert(A2.data.pacientes[0].tarifa === 80 && A2.status === 'ok', 'reabrir conserva datos y estado');
+
+// Cambio de contraseña en A
+let e2; try { await A2.cambiarPassword('otra', 'nueva frase larga'); } catch (e) { e2 = e; }
+assert(e2?.message === 'La contraseña actual no es correcta', 'cambiar exige la contraseña actual');
+await A2.cambiarPassword('contraseña-1', 'nueva frase larga');
+await A2.syncNow();
+assert(A2.status === 'ok' && !remote.file.includes('Ana'), 'se sube cifrado con la nueva');
+await A2.lock();
+const A3 = new Store();
+let e3; try { await A3.unlock('contraseña-1'); } catch (e) { e3 = e; }
+assert(e3?.message === 'Contraseña incorrecta', 'la antigua ya no abre');
+await A3.unlock('nueva frase larga');
+assert(A3.data.pacientes[0].tarifa === 80, 'la nueva abre los datos');
+
+// B tenía la copia local con la contraseña antigua
+globalThis.localStorage = lsB;
+await B.syncNow();
+assert(B.status === 'error' && /cambiado en otro equipo/.test(B.statusMsg), 'B (abierta) avisa de que la contraseña cambió');
+await B.lock();
+const B2 = new Store();
+let e4; try { await B2.unlock('contraseña-1'); } catch (e) { e4 = e; }
+assert(e4?.message === 'Contraseña incorrecta', 'B no entra con la antigua');
+await B2.unlock('nueva frase larga');
+assert(B2.data.pacientes[0].tarifa === 80 && B2.status === 'ok', 'B entra con la nueva: usa la copia de GitHub');
+await B2.lock();
+const B3 = new Store(); await B3.unlock('nueva frase larga');
+assert(B3.data.pacientes[0].tarifa === 80, 'y su copia local queda cifrada con la nueva');
+
+// Sin conexión a GitHub, una copia local con otra contraseña no se puede abrir con la nueva
+const lsC = mem(); lsC.setItem(LS_DATA_CLAVE, lsB._m.get(LS_DATA_CLAVE));
+globalThis.localStorage = lsC;
+const C = new Store();
+let e5; try { await C.unlock('contraseña-1'); } catch (e) { e5 = e; }
+assert(e5?.message === 'Contraseña incorrecta', 'sin GitHub no hay forma de saltarse la contraseña local');
+
+// Reglas de contraseña nueva
+const { problemaPassword } = await import('../js/password.js');
+assert(problemaPassword('12345678') && problemaPassword('123456789012') && problemaPassword('aaaaaaaaaaaa'), 'rechaza cortas, solo números y repetitivas');
+assert(problemaPassword('mipassword2026') && problemaPassword('consulta2026!'), 'rechaza secuencias comunes');
+assert(!problemaPassword('tetera azul junto al rio'), 'acepta una frase de varias palabras');
 console.log('TODO OK');

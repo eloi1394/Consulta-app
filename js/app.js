@@ -17,11 +17,12 @@ import { viewIngresos, formIngreso } from './vistas/ingresos.js';
 import { formProvision, viewGastos, aplicarRecurrentes, formRecurrente, formGasto } from './vistas/gastos.js';
 import {
   viewAjustes, saveFacturacion, saveProvision, configFormHtml, saveConfig, anadirJson, importJson,
-  descargarCsvGestoria, marcarCopia, posponerCopia, pintarAvisoCopia,
+  descargarCsvGestoria, marcarCopia, posponerCopia, pintarAvisoCopia, cambiarPassword,
 } from './vistas/ajustes.js';
 
 import { VERSION } from './version.js';
 import { vigilarVersion, pintarAvisoVersion } from './actualizacion.js';
+import { problemaPassword } from './password.js';
 
 const $app = document.getElementById('app');
 
@@ -73,7 +74,8 @@ function renderLock(msg = '') {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const pw = form.pw.value;
-    if (nuevo && pw.length < 8) return renderLock('La contraseña debe tener al menos 8 caracteres');
+    const debil = nuevo && problemaPassword(pw);
+    if (debil) return renderLock(debil);
     if (form.pw2 && form.pw2.value !== pw) return renderLock('Las contraseñas no coinciden');
     const btn = form.querySelector('button');
     btn.disabled = true; btn.textContent = 'Abriendo…';
@@ -264,6 +266,7 @@ document.addEventListener('submit', (e) => {
   if (e.target.id === 'config-form') { e.preventDefault(); saveConfig(e.target); }
   if (e.target.id === 'provision-form') { e.preventDefault(); saveProvision(e.target); }
   if (e.target.id === 'facturacion-form') { e.preventDefault(); saveFacturacion(e.target); }
+  if (e.target.id === 'password-form') { e.preventDefault(); cambiarPassword(e.target); }
 });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

@@ -97,6 +97,7 @@ export class Store {
   statusMsg = '';
   #key = null;
   #password = null;
+  #passwordAnterior = null; // tras cambiar la contraseña, hasta que GitHub tiene la copia nueva
   #sha = null;
   #conflict = null;
   #timer = null;
@@ -129,7 +130,11 @@ export class Store {
 
     const localEnv = parseJSON(localStorage.getItem(LS_DATA));
     let loc = null;
-    if (localEnv) loc = await this.#open(localEnv);
+    let localVieja = false; // la copia de este equipo está cifrada con otra contraseña (cambiada en otro equipo)
+    if (localEnv) {
+      try { loc = await this.#open(localEnv); }
+      catch (e) { if (!e.badPassword || !this.remote) throw e; localVieja = true; }
+    }
 
     const gh = this.remote;
     let remote = null;
@@ -138,6 +143,8 @@ export class Store {
       try { remote = await this.#fetchRemote(gh); online = true; }
       catch (e) { if (e.badPassword) throw e; console.warn(e); }
     }
+    // Solo se acepta la contraseña si abre la copia de GitHub; esa pasa a ser la de este equipo.
+    if (localVieja && !remote?.data) throw Object.assign(new Error('Contraseña incorrecta'), { badPassword: true });
 
     if (!loc && !remote?.data) {
       this.#key ??= await createKey(password);
@@ -159,7 +166,7 @@ export class Store {
   async lock() {
     if (this.status === 'pendiente') await this.syncNow();
     clearTimeout(this.#timer);
-    this.data = null; this.#key = null; this.#password = null; this.#conflict = null;
+    this.data = null; this.#key = null; this.#password = null; this.#passwordAnterior = null; this.#conflict = null;
   }
 
   async #open(env) {
@@ -169,6 +176,10 @@ export class Store {
       this.#key ??= key;
       return data;
     } catch {
+      // Recién cambiada la contraseña, la copia de GitHub aún está cifrada con la anterior.
+      if (this.#passwordAnterior) {
+        try { return await decrypt(await keyForEnvelope(this.#passwordAnterior, env), env); } catch { /* sigue abajo */ }
+      }
       throw Object.assign(new Error('Contraseña incorrecta'), { badPassword: true });
     }
   }
@@ -268,6 +279,19 @@ export class Store {
     return n;
   }
 
+  // Cambia la contraseña: vuelve a cifrar con una clave nueva (sal nueva) y lo sube a GitHub.
+  // Los otros equipos tendrán que entrar con la nueva. Las copias antiguas (descargadas o en el historial de
+  // GitHub) siguen abriéndose solo con la contraseña anterior.
+  async cambiarPassword(actual, nueva) {
+    if (!this.data) throw new Error('Datos bloqueados');
+    if (actual !== this.#password) throw new Error('La contraseña actual no es correcta');
+    if (nueva === actual) throw new Error('La nueva contraseña es igual a la actual');
+    this.#passwordAnterior = this.#password;
+    this.#key = await createKey(nueva);
+    this.#password = nueva;
+    await this.update(() => {}); // nueva revisión: se guarda cifrada con la clave nueva y se sube
+  }
+
   async exportEncrypted() { return JSON.stringify(await encrypt(this.#key, this.data)); }
 
   async #saveLocal() {
@@ -300,6 +324,7 @@ export class Store {
     } catch (e) {
       console.error(e);
       if (e.conflict) this.#setStatus('conflicto', e.message);
+      else if (e.badPassword) this.#setStatus('error', 'La contraseña se ha cambiado en otro equipo: bloquea (🔒) y entra con la nueva.');
       else if ((e.status === 409 || e.status === 422) && this.#retries < 3) { this.#retries += 1; this.#again = true; }
       else if (e instanceof TypeError) this.#setStatus('offline', 'Sin conexión. Se reintentará con el próximo cambio.');
       else this.#setStatus('error', e.message);
@@ -338,6 +363,7 @@ export class Store {
     const text = JSON.stringify(await encrypt(this.#key, this.data));
     this.#sha = await gh.write(text, this.#sha, `datos rev ${rev}`);
     this.#setSynced(rev);
+    this.#passwordAnterior = null;
   }
 
   /** which: 'github' (quedarse con lo de GitHub) | 'local' (quedarse con lo de este equipo) */

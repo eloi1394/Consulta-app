@@ -5,6 +5,7 @@ import { csvGestoria, trimestreAnterior } from '../gestoria.js';
 import { store, today, fmtDate, esc, num, fmtNum, ui, STATUS, renderView, download } from './comun.js';
 import { textoRenumeracion } from './facturas.js';
 import { VERSION } from '../version.js';
+import { problemaPassword, MIN_PASSWORD } from '../password.js';
 
 export function viewAjustes() {
   const c = store.config;
@@ -39,6 +40,7 @@ export function viewAjustes() {
     </section>
   </div>
   ${seccionGestoria()}
+  ${seccionPassword()}
   <section class="card">
     <h3>Datos de facturación</h3>
     ${facturacionFormHtml()}
@@ -260,4 +262,41 @@ export function pintarAvisoCopia() {
     <span>${ult ? `Hace ${diasDesde(ult)} días que no descargas una copia de seguridad.` : 'Aún no has descargado ninguna copia de seguridad en este equipo.'}</span>
     <button class="primary small" data-action="descargar-enc">Descargar copia cifrada</button>
     <button class="ghost small" data-action="posponer-copia">Recordármelo en una semana</button>` : '';
+}
+
+// ---------- contraseña ----------
+function seccionPassword() {
+  // El aviso de "cambiada" se mantiene un minuto aunque la vista se vuelva a dibujar (al sincronizar).
+  const hecho = ui.passwordCambiada && Date.now() - ui.passwordCambiada.t < 60_000 ? ui.passwordCambiada.texto : '';
+  return `
+  <section class="card">
+    <h3>Contraseña</h3>
+    <p class="muted small">Cifra todos los datos. Al cambiarla se vuelven a cifrar y se suben a GitHub; en los demás equipos habrá que
+      entrar con la nueva. Las copias antiguas (descargadas o en el historial de GitHub) se siguen abriendo solo con la anterior.
+      <strong>Sin la contraseña no se pueden recuperar los datos</strong>: guárdala en un gestor de contraseñas o en papel en casa.</p>
+    <form id="password-form" class="form inline-form" autocomplete="off">
+      <div class="field half"><label for="pw-actual">Contraseña actual</label><input id="pw-actual" name="actual" type="password" autocomplete="current-password" required></div>
+      <div class="field half"><label for="pw-nueva">Nueva (mínimo ${MIN_PASSWORD} caracteres)</label><input id="pw-nueva" name="nueva" type="password" autocomplete="new-password" required></div>
+      <div class="field half"><label for="pw-repite">Repite la nueva</label><input id="pw-repite" name="repite" type="password" autocomplete="new-password" required></div>
+      <p class="muted small">Consejo: una frase de 4 o 5 palabras que recuerdes (p. ej. «tetera azul junto al río») es más segura y fácil que una clave corta con símbolos.</p>
+      <div class="actions"><button class="primary" type="submit">Cambiar contraseña</button><span class="small ok" data-pw-msg>${esc(hecho)}</span></div>
+    </form>
+  </section>`;
+}
+
+export async function cambiarPassword(form) {
+  const msg = form.querySelector('[data-pw-msg]');
+  const { actual, nueva, repite } = form.elements;
+  const fallo = (t) => { msg.className = 'small err'; msg.textContent = t; };
+  if (nueva.value !== repite.value) return fallo('Las contraseñas nuevas no coinciden');
+  const debil = problemaPassword(nueva.value);
+  if (debil) return fallo(debil);
+  const btn = form.querySelector('button[type=submit]');
+  btn.disabled = true; msg.className = 'small muted'; msg.textContent = 'Cifrando con la nueva contraseña…';
+  try {
+    await store.cambiarPassword(actual.value, nueva.value);
+    form.reset();
+    ui.passwordCambiada = { t: Date.now(), texto: store.remote ? 'Contraseña cambiada. Se sube a GitHub cifrada con la nueva.' : 'Contraseña cambiada.' };
+    renderView();
+  } catch (e) { fallo(e.message); } finally { btn.disabled = false; }
 }
