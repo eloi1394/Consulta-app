@@ -32,16 +32,12 @@ jobs:
             echo "::endgroup::"
           done
 
-  publicar:
+  # Como en la plantilla oficial de GitHub Pages: un trabajo sube la web y otro la publica (publicarla en el mismo
+  # trabajo justo después de subirla fallaba a veces con "No artifacts named github-pages were found").
+  preparar:
     needs: pruebas
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.despliegue.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,5 +48,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+
+  publicar:
+    needs: preparar
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
       - id: despliegue
         uses: actions/deploy-pages@v4
