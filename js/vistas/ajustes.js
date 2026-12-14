@@ -6,6 +6,7 @@ import { store, today, fmtDate, esc, num, fmtNum, ui, STATUS, renderView, downlo
 import { textoRenumeracion } from './facturas.js';
 import { VERSION } from '../version.js';
 import { problemaPassword, MIN_PASSWORD } from '../password.js';
+import { seccionIncidencias } from './incidencias.js';
 
 export function viewAjustes() {
   const c = store.config;
@@ -40,6 +41,7 @@ export function viewAjustes() {
     </section>
   </div>
   ${seccionGestoria()}
+  ${seccionIncidencias()}
   ${seccionPassword()}
   <section class="card">
     <h3>Datos de facturación</h3>
@@ -147,7 +149,7 @@ export function configFormHtml(c) {
     <div class="field"><label>Repositorio privado de datos</label><input name="repo" value="${esc(c.repo)}" autocomplete="off"></div>
     <div class="field"><label>Rama</label><input name="branch" value="${esc(c.branch || 'main')}"></div>
     <div class="field"><label>Archivo</label><input name="path" value="${esc(c.path || 'datos.enc')}"></div>
-    <div class="field wide"><label>Token (fine-grained, solo ese repo, Contents: read & write)</label>
+    <div class="field wide"><label>Token (fine-grained, solo ese repo: Contents read & write; Issues read & write para las incidencias)</label>
       <input name="token" type="password" placeholder="${c.token ? '•••••••• guardado — déjalo vacío para mantenerlo' : 'github_pat_…'}" autocomplete="off"></div>
     <div class="actions wide"><button type="submit" class="primary">Guardar y probar conexión</button><span class="small" data-config-msg></span></div>
   </form>`;

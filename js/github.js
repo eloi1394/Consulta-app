@@ -1,6 +1,6 @@
 // Lectura/escritura de un único archivo en un repo de GitHub vía la API REST (Contents API).
 // No necesita git en el Mac: solo un token "fine-grained" con permiso Contents: Read & write
-// limitado al repo privado de datos.
+// limitado al repo privado de datos (y Issues: Read & write para enviar incidencias desde la app).
 
 import { bytesToB64, b64ToBytes } from './crypto.js';
 
@@ -54,6 +54,13 @@ export class GitHubStore {
     const r = await fetch(this.#fileUrl(), { method: 'PUT', headers: this.#headers(true), body: JSON.stringify(body) });
     if (!r.ok) throw await httpError(r);
     return (await r.json()).content.sha;
+  }
+
+  /** Crea una incidencia (issue) desde la app. El token necesita además «Issues: Read & write». Devuelve su número. */
+  async createIssue({ title, body, labels = [] }) {
+    const r = await fetch(`${this.#repoUrl()}/issues`, { method: 'POST', headers: this.#headers(true), body: JSON.stringify({ title, body, labels }) });
+    if (!r.ok) throw await httpError(r, 'No se pudo enviar la incidencia');
+    return (await r.json()).number;
   }
 }
 

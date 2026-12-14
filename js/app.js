@@ -24,6 +24,7 @@ import { VERSION } from './version.js';
 import { vigilarVersion, pintarAvisoVersion } from './actualizacion.js';
 import { problemaPassword } from './password.js';
 import { borrarSeleccion } from './vistas/seleccion.js';
+import { formIncidencia, enviarPendientes, reintentarIncidencias } from './vistas/incidencias.js';
 
 const $app = document.getElementById('app');
 
@@ -123,6 +124,7 @@ function renderMain() {
     <div class="brand">◐ Consulta</div>
     <nav>${Object.entries(VIEWS).filter(([k]) => !OCULTAS.has(k) && k !== 'ajustes').map(([k, [label]]) => `<button class="nav" data-action="nav" data-id="${k}">${label}</button>`).join('')}</nav>
     <div class="status" id="status"></div>
+    <button class="ghost" data-action="incidencia" title="Avisar de un fallo, pedir una mejora o preguntar una duda">💬</button>
     <button class="nav nav-ajustes" data-action="nav" data-id="ajustes" title="Ajustes">⚙ <span>Ajustes</span></button>
     <button class="ghost" data-action="lock" title="Bloquear">🔒</button>
   </header>
@@ -136,6 +138,8 @@ function renderMain() {
   aplicarRecurrentes().then((n) => { if (n) renderView(); }).catch(console.warn);
   // Y borrar los cuestionarios sin paciente que llevan más de 30 días sin asignarse.
   purgarCuestionarios().then((n) => { if (n) renderView(); }).catch(console.warn);
+  // Y enviar las incidencias que no se pudieron enviar (sin conexión o sin permiso); si siguen sin poder, esperan.
+  enviarPendientes().then((r) => { if (r.enviadas) renderView(); if (r.error) console.warn(r.error); });
 }
 
 function renderStatus() {
@@ -227,6 +231,8 @@ document.addEventListener('click', async (e) => {
     case 'csv-gestoria': descargarCsvGestoria(); break;
     case 'importar-json': importJson(); break;
     case 'anadir-json': anadirJson(); break;
+    case 'incidencia': formIncidencia(); break;
+    case 'enviar-incidencias': await reintentarIncidencias(); break;
     case 'setup-remote':
       modal.innerHTML = `<div class="form"><h3>Conexión con GitHub</h3>${configFormHtml(store.config)}
         <div class="actions"><span class="spacer"></span><button data-act="close">Cerrar</button></div></div>`;

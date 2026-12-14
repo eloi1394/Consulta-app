@@ -99,6 +99,9 @@ dialog { border: none; border-radius: var(--radius); padding: 0; width: min(460p
 dialog { margin: 5vh auto auto; max-height: 90vh; }
 .note.fija { min-height: 2.8em; margin: 0; }
 dialog::backdrop { background: rgba(20, 30, 27, .35); }
+/* Formularios largos (p. ej. incidencias): más anchos en pantallas grandes; en el móvil, a pantalla completa como los demás. */
+@media (min-width: 641px) { dialog.ancho { width: min(760px, 94vw); } }
+dialog.ancho textarea { resize: vertical; }
 .form { display: grid; gap: .8rem; padding: 1.4rem; }
 .field { display: grid; gap: .3rem; }
 .field label { font-size: .85rem; color: var(--muted); }
