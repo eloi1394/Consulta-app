@@ -24,6 +24,23 @@ const r2 = (n) => Math.round(n * 100) / 100;
 export const esProgramada = (s, hoy) => s.fecha > hoy && (!s.pagado || !!s.seguimiento);
 export const irpfDe = (importe, pct) => r2(((importe || 0) * (pct || 0)) / 100);
 
+// Sesiones de seguimiento de los pacientes que se atienden a través de una empresa (p.empresaId), opcionalmente de un
+// mes 'YYYY-MM'. Sirve para cuadrar el cobro mensual de la empresa con las sesiones hechas.
+export function seguimientoDeEmpresa(d, empresaId, ym = '') {
+  const ids = new Set(d.pacientes.filter((p) => p.empresaId === empresaId).map((p) => p.id));
+  return d.sesiones.filter((s) => s.seguimiento && ids.has(s.pacienteId) && s.fecha.startsWith(ym)).length;
+}
+
+// Recuento para la lista de Pacientes:
+//  sesiones  empresa: las de seguimiento de sus pacientes. Paciente: las suyas (con o sin importe).
+//  cobros    lo que se le cobra: en una empresa, sus cobros mensuales; en un paciente, sus sesiones con importe
+//            (las de seguimiento no se cobran). En un paciente particular coincide con las sesiones.
+export function recuentoPaciente(d, p) {
+  const propias = d.sesiones.filter((s) => s.pacienteId === p.id);
+  const cobros = propias.filter((s) => !s.seguimiento && (s.importe || 0) > 0).length;
+  return { sesiones: p.tipo === 'empresa' ? seguimientoDeEmpresa(d, p.id) : propias.length, cobros };
+}
+
 export const nuevoAgr = () => ({
   n: 0, programadas: 0, previsto: 0, bruto: 0, comisiones: 0, cobrado: 0, comCobradas: 0, irpf: 0, irpfCobrado: 0,
   otros: 0, irpfOtros: 0, gastos: 0, provision: 0,

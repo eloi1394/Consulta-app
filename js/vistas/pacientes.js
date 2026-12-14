@@ -1,6 +1,6 @@
 // Pestañas Pacientes y Ficha del paciente (historial y notas de seguimiento).
 import { comisionDe } from '../store.js';
-import { esProgramada } from '../calculos.js';
+import { esProgramada, recuentoPaciente } from '../calculos.js';
 import {
   store, money, today, fmtDate, esc, num, sum, uid, byName,
   getPaciente, nombrePaciente, esEmpresa, empresas, getClinica, nombreClinica, fmtNum, ui,
@@ -100,10 +100,10 @@ export function viewPacientes() {
   const lista = d.pacientes.slice().sort((a, b) => (b.activo - a.activo) || (esEmpresa(b) - esEmpresa(a)) || byName(a, b));
   // Clínica, empresa a través de la que se atiende, o "Empresa" si es un cliente empresa.
   const origen = (p) => (esEmpresa(p) ? 'Empresa' : p.empresaId ? `vía ${nombrePaciente(p.empresaId)}` : nombreClinica(p.clinicaId) || 'Particular');
-  const stats = (id) => {
-    const ses = d.sesiones.filter((s) => s.pacienteId === id);
+  const stats = (p) => {
+    const ses = d.sesiones.filter((s) => s.pacienteId === p.id);
     const hoy = today();
-    return { n: ses.length, pend: sum(ses.filter((s) => !s.pagado && !esProgramada(s, hoy))), ultima: ses.map((s) => s.fecha).filter((f) => f <= hoy).sort().at(-1) };
+    return { ...recuentoPaciente(d, p), pend: sum(ses.filter((s) => !s.pagado && !esProgramada(s, hoy))), ultima: ses.map((s) => s.fecha).filter((f) => f <= hoy).sort().at(-1) };
   };
   // Texto en el que se busca: nombre, clínica, teléfono y email.
   const buscable = (p) => [p.nombre, origen(p), p.telefono, p.email].filter(Boolean).join(' ');
@@ -117,13 +117,14 @@ export function viewPacientes() {
   <section class="card">
   ${barraBorrar(sel.size)}
   ${lista.length ? `<table class="ordenable">
-    <thead><tr>${thSel(lista.map((p) => p.id))}<th>Nombre</th><th>Clínica / empresa</th><th>Teléfono</th><th class="num">Sesiones</th><th>Última</th><th class="num">Pendiente</th><th></th></tr></thead>
-    <tbody>${lista.map((p) => { const s = stats(p.id); return `
+    <thead><tr>${thSel(lista.map((p) => p.id))}<th>Nombre</th><th>Clínica / empresa</th><th>Teléfono</th><th class="num" title="En una empresa: las sesiones de seguimiento de sus pacientes">Sesiones</th><th class="num" title="Lo que se le cobra: sesiones con importe o, en una empresa, sus cobros mensuales">Cobros</th><th>Última</th><th class="num">Pendiente</th><th></th></tr></thead>
+    <tbody>${lista.map((p) => { const s = stats(p); return `
       <tr class="${p.activo ? '' : 'archived'} ${claseSel(p.id)}" data-q="${esc(buscable(p))}" ${q && !matches(buscable(p), q) ? 'hidden' : ''}>
         ${tdSel(p.id)}<td><a href="#" data-action="ver-ficha" data-id="${p.id}">${esc(p.nombre)}</a>${p.activo ? '' : ' <span class="tag">archivado</span>'}</td>
         <td>${esEmpresa(p) ? '<span class="tag">empresa</span>' : (origen(p) === 'Particular' ? '<span class="muted">Particular</span>' : esc(origen(p)))}</td>
         <td>${esc(p.telefono)}</td>
-        <td class="num">${s.n}</td>
+        <td class="num">${s.sesiones}</td>
+        <td class="num">${s.cobros || '<span class="muted">—</span>'}</td>
         <td>${fmtDate(s.ultima)}</td>
         <td class="num ${s.pend > 0 ? 'warn-text' : ''}">${s.pend ? money(s.pend) : '—'}</td>
         <td class="right"><button class="ghost" data-action="editar-paciente" data-id="${p.id}">Editar</button></td>

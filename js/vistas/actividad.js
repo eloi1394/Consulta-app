@@ -1,6 +1,6 @@
 // Pestaña Actividad: lista de sesiones y cobros, selección múltiple y formulario de sesión.
 import { comisionDe, comisionPct } from '../store.js';
-import { irpfDe, esProgramada } from '../calculos.js';
+import { irpfDe, esProgramada, seguimientoDeEmpresa } from '../calculos.js';
 import { renumerar, simularNumeracion, quitarSesionDeFactura } from '../facturas.js';
 import {
   store, money, today, fmtDate, esc, num, sum, uid,
@@ -56,7 +56,11 @@ export function viewSesiones() {
 
   const origen = (s) => {
     if (s.seguimiento) return `Seguimiento · ${esc(nombrePaciente(getPaciente(s.pacienteId)?.empresaId))}`;
-    if (esEmpresa(getPaciente(s.pacienteId))) return '<span class="tag">cobro empresa</span>';
+    if (esEmpresa(getPaciente(s.pacienteId))) {
+      // Sesiones de seguimiento de sus pacientes en el mes del cobro, para ver de un vistazo qué se está cobrando.
+      const n = seguimientoDeEmpresa(store.data, s.pacienteId, s.fecha.slice(0, 7));
+      return `<span class="tag">cobro empresa</span> <span class="small nowrap" title="Sesiones de seguimiento de sus pacientes en ${nombreMes(s.fecha.slice(0, 7))}">${n} ${n === 1 ? 'sesión' : 'sesiones'}</span>`;
+    }
     return esc(nombreClinica(s.clinicaId)) || 'Particular';
   };
   const fila = (s) => (s.seguimiento ? `
@@ -208,11 +212,7 @@ export function formSesion(s, preset = {}) {
     return modo;
   };
   // En los cobros a empresas: cuántas sesiones de seguimiento de sus pacientes hay en ese mes, para cuadrar la factura.
-  const seguimientoDelMes = () => {
-    const ym = fecha.value.slice(0, 7);
-    const ids = new Set(d.pacientes.filter((p) => p.empresaId === pidActual()).map((p) => p.id));
-    return d.sesiones.filter((x) => x.seguimiento && ids.has(x.pacienteId) && x.fecha.startsWith(ym)).length;
-  };
+  const seguimientoDelMes = () => seguimientoDeEmpresa(d, pidActual(), fecha.value.slice(0, 7));
   const recalc = () => {
     const modo = aplicarModo();
     if (modo === 'seguimiento') return;

@@ -1,5 +1,5 @@
 // Pruebas de js/calculos.js y de la migración a schema 4. Ejecutar: node tests/test_calculos.mjs
-import { agregarPorMes, calcularProvision, finTrimestre, irpfDe, sumarAgr, PROVISION_DEF, esProgramada } from '../js/calculos.js';
+import { agregarPorMes, calcularProvision, finTrimestre, irpfDe, sumarAgr, PROVISION_DEF, esProgramada, seguimientoDeEmpresa, recuentoPaciente } from '../js/calculos.js';
 import { migrar, comisionDe, comisionPct } from '../js/store.js';
 
 let fallos = 0;
@@ -117,6 +117,34 @@ ok(agregarPorMes(prog, '2026-12-31').porMes['2026-12'].programadas === 0, 'al ll
 const antes = JSON.stringify(d);
 migrar(d);
 ok(JSON.stringify(d) === antes, 'migrar dos veces no cambia nada');
+
+// --- recuentos: sesiones de seguimiento de una empresa y columnas Sesiones / Cobros de Pacientes
+{
+  const emp = { id: 'E', tipo: 'empresa' };
+  const a = { id: 'A', tipo: 'particular', empresaId: 'E' };
+  const b = { id: 'B', tipo: 'particular', empresaId: 'E' };
+  const part = { id: 'P', tipo: 'particular', empresaId: '' };
+  const ses = (id, pacienteId, fecha, extra = {}) => ({ id, pacienteId, fecha, importe: 0, ...extra });
+  const dd = {
+    pacientes: [emp, a, b, part],
+    sesiones: [
+      ses('1', 'A', '2026-06-03', { seguimiento: true }), ses('2', 'B', '2026-06-20', { seguimiento: true }),
+      ses('3', 'A', '2026-07-01', { seguimiento: true }),
+      ses('c6', 'E', '2026-06-29', { importe: 759 }), ses('c7', 'E', '2026-07-30', { importe: 400 }),
+      ses('p1', 'P', '2026-06-10', { importe: 60 }), ses('p2', 'P', '2026-06-17', { importe: 60 }),
+      ses('x', 'P', '2026-06-24', { seguimiento: true }), // seguimiento de un particular: no es de la empresa
+    ],
+  };
+  ok(seguimientoDeEmpresa(dd, 'E', '2026-06') === 2, 'empresa: 2 sesiones de seguimiento en junio');
+  ok(seguimientoDeEmpresa(dd, 'E', '2026-07') === 1 && seguimientoDeEmpresa(dd, 'E') === 3, 'empresa: por mes y en total');
+  ok(seguimientoDeEmpresa(dd, 'E', '2026-08') === 0, 'mes sin sesiones: 0');
+  const re = recuentoPaciente(dd, emp);
+  ok(re.sesiones === 3 && re.cobros === 2, `empresa: 3 sesiones de sus pacientes y 2 cobros mensuales (${JSON.stringify(re)})`);
+  const rp = recuentoPaciente(dd, part);
+  ok(rp.sesiones === 3 && rp.cobros === 2, 'particular: cuenta sus sesiones; solo las de pago como cobros');
+  const ra = recuentoPaciente(dd, a);
+  ok(ra.sesiones === 2 && ra.cobros === 0, 'paciente vía empresa: sus sesiones, ningún cobro propio');
+}
 
 console.log(fallos ? `\n${fallos} FALLOS` : '\nTODO OK');
 process.exit(fallos ? 1 : 0);
