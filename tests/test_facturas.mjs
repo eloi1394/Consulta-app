@@ -62,7 +62,7 @@ ok(f1.base === 120 && f1.lineas[0].importe === 60, 'la original no se modifica a
 
 // Documento
 const html = htmlFactura(f2);
-ok(f2.numero === 'P2600074' && html.includes(f2.numero) && html.includes('Exento') && html.includes('340,00'), 'el documento muestra número, exención y total');
+ok(f2.numero === 'F2600001' && html.includes(f2.numero) && html.includes('Exento') && html.includes('340,00'), 'el documento muestra número, exención y total');
 ok(htmlFactura(r).includes('FACTURA RECTIFICATIVA') && htmlFactura(r).includes('P2600073'), 'el documento de la rectificativa cita la original');
 ok(!htmlFactura({ ...f1, cliente: { ...f1.cliente, nombre: '<script>x</script>' } }).includes('<script>x'), 'el documento escapa el HTML');
 
@@ -120,6 +120,21 @@ ok(!htmlFactura(fs2).includes('Paciente Ficticio') && !htmlFactura(fs2).includes
 const rs = crearRectificativa(sd, fs1, { fecha: '2026-12-05', motivo: 'Error', id: 'rs' });
 ok(rs.serie === 'RS' && rs.numero === 'RS2600001' && rs.simplificada && rs.total === -60, 'rectificativa de simplificada: serie RS');
 ok(htmlFactura(rs).includes('FACTURA SIMPLIFICADA RECTIFICATIVA') && htmlFactura(rs).includes('S2600001'), 'la rectificativa cita la simplificada');
+
+// ---------- serie propia para empresas (F) ----------
+{
+  const e = migrar({ schema: 4, clinicas: [], ingresos: [], gastos: [], ajustes: { facturacion: { nombre: 'X', nif: '00000000T', serie: 'P', serieRect: 'R', minimo: { P2026: 73 } } },
+    pacientes: [{ id: 'p', nombre: 'Paciente', tipo: 'particular' }, { id: 'e', nombre: 'Empresa', tipo: 'empresa' }], sesiones: [] });
+  const emitir = (cli, fecha, simplificada = false) => {
+    const f = crearFactura(e, { cliente: e.pacientes.find((p) => p.id === cli), sesiones: [{ id: fecha + cli, fecha, importe: 60 }], fecha, id: fecha + cli + simplificada, creado: fecha, simplificada });
+    e.facturas.push(f); renumerar(e); return f;
+  };
+  e.facturas.push({ id: 'vieja', serie: 'P', anio: '2026', n: 73, numero: 'P2600073', fecha: '2026-11-01', tipo: 'ordinaria', estado: 'emitida', cliente: { id: 'e' }, lineas: [] });
+  ok(emitir('e', '2027-01-31').numero === 'F2700001' && emitir('p', '2027-01-10').numero === 'P2700001', 'en 2027: empresa F2700001 y paciente P2700001, sin configurar nada');
+  ok(emitir('e', '2027-02-28').numero === 'F2700002' && emitir('p', '2027-01-20').numero === 'P2700002', 'cada serie lleva su cuenta');
+  ok(emitir('p', '2027-01-21', true).numero === 'S2700001', 'las simplificadas siguen en S');
+  ok(e.facturas[0].numero === 'P2600073', 'una factura a empresa ya emitida con P conserva su número');
+}
 
 console.log(fallos ? `\n${fallos} FALLOS` : '\nTODO OK');
 process.exit(fallos ? 1 : 0);

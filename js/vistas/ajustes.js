@@ -71,16 +71,18 @@ export function facturacionFormHtml() {
     ${campo('iban', 'IBAN')}${campo('banco', 'Banco')}
     ${campo('concepto', 'Concepto por defecto de cada sesión')}
     ${campo('exencion', 'Texto de exención de IVA', 'wide')}
-    ${campo('serie', 'Serie de facturas')}${campo('serieRect', 'Serie de rectificativas')}
+    ${campo('serie', 'Serie de facturas a pacientes')}${campo('serieEmpresa', 'Serie de facturas a empresas')}
+    ${campo('serieRect', 'Serie de rectificativas')}
     ${campo('serieSimpl', 'Serie de facturas simplificadas')}${campo('serieRectSimpl', 'Serie de rectificativas de simplificadas')}
     <div class="field"><label>Tipo de factura que se propone a los particulares</label><select name="porDefecto">
       <option value="completa" ${c.porDefecto !== 'simplificada' ? 'selected' : ''}>Completa</option>
       <option value="simplificada" ${c.porDefecto === 'simplificada' ? 'selected' : ''}>Simplificada (hasta ${MAX_SIMPLIFICADA} €)</option>
     </select></div>
-    <div class="field"><label>Primer número de ${anio} en esta app</label><input name="proximo" inputmode="numeric" value="${primerNumero(store.data, c.serie, anio)}"></div>
-    <p class="muted small wide">Siguiente factura de hoy: <strong>${esc(sig.numero)}</strong>.
+    <div class="field"><label>Primer número de ${anio} en esta app (serie de pacientes)</label><input name="proximo" inputmode="numeric" value="${primerNumero(store.data, c.serie, anio)}"></div>
+    <p class="muted small wide">Siguiente factura de hoy: a un paciente <strong>${esc(sig.numero)}</strong> · a una empresa <strong>${esc(siguienteNumero(store.data, c.serieEmpresa, anio, today()).numero)}</strong>.
       ${migrado ? `En los datos migrados la última de ${anio} es la ${esc(c.serie)}${anio.slice(2)}${String(migrado).padStart(5, '0')}: para continuar, pon ${migrado + 1}.` : ''}
       Las facturas de cada año van seguidas y en orden de fecha desde este número; si lo cambias, se renumeran.
+      Las de empresas llevan su propia cuenta, desde 1 cada año.
       Las simplificadas tienen su propia serie (obligatorio si en el mismo año hay completas y simplificadas) y empiezan en 1.
       Solo se pueden hacer a particulares, hasta ${MAX_SIMPLIFICADA} € y sin retención de IRPF; a las empresas siempre se les hace completa.</p>
     <div class="actions wide"><button type="submit" class="primary">Guardar</button><span class="small" data-fact-msg></span></div>
@@ -92,17 +94,18 @@ export async function saveFacturacion(form) {
   const msg = form.querySelector('[data-fact-msg]');
   const anio = today().slice(0, 4);
   const serie = f.serie.trim().toUpperCase() || 'P';
+  const serieEmpresa = f.serieEmpresa.trim().toUpperCase() || 'F';
   const serieRect = f.serieRect.trim().toUpperCase() || 'R';
   const serieSimpl = f.serieSimpl.trim().toUpperCase() || 'S';
   const serieRectSimpl = f.serieRectSimpl.trim().toUpperCase() || 'RS';
-  if (new Set([serie, serieRect, serieSimpl, serieRectSimpl]).size < 4) { msg.className = 'small err'; msg.textContent = 'Las cuatro series deben ser distintas'; return; }
+  if (new Set([serie, serieEmpresa, serieRect, serieSimpl, serieRectSimpl]).size < 5) { msg.className = 'small err'; msg.textContent = 'Las cinco series deben ser distintas'; return; }
   const proximo = parseInt(f.proximo, 10);
   await store.update((d) => {
     d.ajustes ??= {};
     const prev = facturacionCfg(d);
     d.ajustes.facturacion = {
       ...prev, nombre: f.nombre.trim(), nif: f.nif.trim().toUpperCase(), direccion: f.direccion.trim(), iban: f.iban.trim().toUpperCase(),
-      banco: f.banco.trim(), concepto: f.concepto.trim() || prev.concepto, exencion: f.exencion.trim(), serie, serieRect, serieSimpl, serieRectSimpl,
+      banco: f.banco.trim(), concepto: f.concepto.trim() || prev.concepto, exencion: f.exencion.trim(), serie, serieEmpresa, serieRect, serieSimpl, serieRectSimpl,
       porDefecto: f.porDefecto === 'simplificada' ? 'simplificada' : 'completa',
       minimo: { ...prev.minimo, ...(proximo > 0 ? { [`${serie}${anio}`]: proximo } : {}) },
     };

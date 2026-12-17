@@ -20,6 +20,9 @@ export const celdaFactura = (s) => {
   return `<button class="ghost small" data-action="facturar-sesion" data-id="${s.id}">Facturar</button>`;
 };
 
+// En el cobro de una empresa se ve cuántas de sus sesiones se cancelaron, para decidir si se cobran.
+const textoCanceladas = (n) => (n ? ` (${n} ${n === 1 ? 'cancelada' : 'canceladas'})` : '');
+
 export function viewSesiones() {
   const d = store.data;
   const lista = d.sesiones
@@ -29,8 +32,9 @@ export function viewSesiones() {
   const opts = [['', 'Todos los pacientes y empresas'], ...d.pacientes.slice().sort(byName).map((p) => [p.id, `${p.nombre}${esEmpresa(p) ? ' (empresa)' : ''}`])];
   const optsC = [['', 'Todas las clínicas y empresas'], ...d.clinicas.slice().sort(byName).map((c) => [c.id, c.nombre]),
     ...empresas().map((e) => [`emp:${e.id}`, `${e.nombre} (empresa)`]), ['particular', 'Particular (sin clínica)']];
-  const conDinero = lista.filter((s) => !s.seguimiento);
-  const nSeg = lista.length - conDinero.length;
+  const conDinero = lista.filter((s) => !s.seguimiento && !s.cancelada);
+  const nCanc = lista.filter((s) => s.cancelada).length;
+  const nSeg = lista.length - conDinero.length - nCanc;
   const hayEmpresas = empresas().length > 0;
   // Selección múltiple: solo cuenta lo que se ve (al cambiar de periodo o filtro se olvida lo que queda fuera).
   const visibles = new Set(lista.map((s) => s.id));
@@ -59,14 +63,16 @@ export function viewSesiones() {
     if (esEmpresa(getPaciente(s.pacienteId))) {
       // Sesiones de seguimiento de sus pacientes en el mes del cobro, para ver de un vistazo qué se está cobrando.
       const n = seguimientoDeEmpresa(store.data, s.pacienteId, s.fecha.slice(0, 7));
-      return `<span class="tag">cobro empresa</span> <span class="small nowrap" title="Sesiones de seguimiento de sus pacientes en ${nombreMes(s.fecha.slice(0, 7))}">${n} ${n === 1 ? 'sesión' : 'sesiones'}</span>`;
+      const nC = seguimientoDeEmpresa(store.data, s.pacienteId, s.fecha.slice(0, 7), true);
+      return `<span class="tag">cobro empresa</span> <span class="small nowrap" title="Sesiones de seguimiento de sus pacientes en ${nombreMes(s.fecha.slice(0, 7))}">${n} ${n === 1 ? 'sesión' : 'sesiones'}${textoCanceladas(nC)}</span>`;
     }
     return esc(nombreClinica(s.clinicaId)) || 'Particular';
   };
-  const fila = (s) => (s.seguimiento ? `
+  // Sin importe (seguimiento o cancelada): en lugar de las columnas de dinero se ven las notas.
+  const fila = (s) => (s.seguimiento || s.cancelada ? `
       <tr class="seguimiento ${ui.sel.has(s.id) ? 'seleccionada' : ''}">
-        ${chk(s)}<td data-orden="${s.fecha} ${s.hora || ''}">${fmtDate(s.fecha)}${s.hora ? ` <span class="muted small">${esc(s.hora)}</span>` : ''}</td><td>${linkFicha(s.pacienteId)}</td><td class="muted">${origen(s)}${esProgramada(s, today()) ? ' <span class="tag prog">programada</span>' : ''}</td>
-        <td colspan="7" class="muted small">${esc(recorte(s.notasSeguimiento))}</td>
+        ${chk(s)}<td data-orden="${s.fecha} ${s.hora || ''}">${fmtDate(s.fecha)}${s.hora ? ` <span class="muted small">${esc(s.hora)}</span>` : ''}</td><td>${linkFicha(s.pacienteId)}</td><td class="muted">${origen(s)}${s.cancelada ? ' <span class="tag">cancelada</span>' : esProgramada(s, today()) ? ' <span class="tag prog">programada</span>' : ''}</td>
+        <td colspan="7" class="muted small">${esc(recorte(s.notasSeguimiento || s.notas))}</td>
         <td class="right"><button class="ghost" data-action="editar-sesion" data-id="${s.id}">Editar</button></td>
       </tr>` : `
       <tr class="${ui.sel.has(s.id) ? 'seleccionada' : ''}">
@@ -99,7 +105,7 @@ export function viewSesiones() {
   ${lista.length ? `${barra}<div class="scroll"><table class="ordenable">
     <thead><tr><th class="sel"><input type="checkbox" data-sel-todas ${todas ? 'checked' : ''} aria-label="Seleccionar todas"></th><th>Fecha</th><th>Paciente / cliente</th><th>Origen</th><th class="num">Bruto</th><th class="num">Comisión</th><th class="num">IRPF</th><th class="num">Neto</th><th>Estado</th><th>Pago</th><th>Factura</th><th></th></tr></thead>
     <tbody>${lista.map(fila).join('')}</tbody>
-    <tfoot><tr><td colspan="4">${conDinero.length} con importe${nSeg ? ` · ${nSeg} de seguimiento` : ''}</td><td class="num">${money(sum(conDinero))}</td><td class="num">${money(sumCom(conDinero))}</td>
+    <tfoot><tr><td colspan="4">${conDinero.length} con importe${nSeg ? ` · ${nSeg} de seguimiento` : ''}${nCanc ? ` · ${nCanc} ${nCanc === 1 ? 'cancelada' : 'canceladas'}` : ''}</td><td class="num">${money(sum(conDinero))}</td><td class="num">${money(sumCom(conDinero))}</td>
       <td class="num">${money(sumIrpf(conDinero))}</td><td class="num">${money(sumNeto(conDinero) - sumIrpf(conDinero))}</td><td colspan="4" class="muted">Cobrado ${money(sum(conDinero.filter((s) => s.pagado)))}</td></tr></tfoot>
   </table></div>` : `<p class="empty">No hay sesiones en ${nombrePeriodo()}.</p>`}
   </section>`;
@@ -108,6 +114,7 @@ export function viewSesiones() {
 // Tres formas según el cliente elegido:
 //  particular   sesión con importe (clínica, comisión, IRPF opcional)
 //  seguimiento  paciente atendido a través de una empresa: sin importe, solo fecha y notas de seguimiento
+//  Las dos primeras se pueden marcar como canceladas: sin importe, pero cuentan en el número de sesiones.
 //  empresa      cobro mensual a la empresa (importe de la factura, IRPF), sin clínica ni comisión
 export function formSesion(s, preset = {}) {
   const d = store.data;
@@ -134,6 +141,7 @@ export function formSesion(s, preset = {}) {
       { name: 'fecha', label: 'Fecha', type: 'date', required: true, half: true },
       { name: 'hora', label: 'Hora (opcional)', type: 'time', half: true },
       ...(conClinicas ? [{ name: 'clinicaId', label: 'Clínica', type: 'select', options: [['', 'Particular (sin clínica)'], ...clinicas.map((c) => [c.id, c.nombre])] }] : []),
+      { name: 'cancelada', label: 'Cancelada (cuenta como sesión, pero no se cobra ni se factura)', type: 'checkbox' },
       { name: 'importe', label: 'Bruto (€)', type: 'number', half: true },
       { name: 'pctElla', label: 'Se queda ella (%)', type: 'number', half: true },
       { name: 'comision', label: 'Comisión clínica (€)', type: 'number', half: true },
@@ -150,7 +158,13 @@ export function formSesion(s, preset = {}) {
       if (v.pctElla > 100) throw new Error('El % que se queda ella no puede pasar de 100');
       delete v.pctElla; // solo sirve para calcular la comisión; se guarda la comisión en €
       const modo = modoDe(v.pacienteId);
-      if (modo === 'seguimiento') {
+      if (modo === 'empresa') v.cancelada = false;
+      if (v.cancelada && s?.facturaId) throw new Error(`Está en la factura ${getFactura(s.facturaId)?.numero ?? ''}: anúlala o bórrala antes de marcar la sesión como cancelada.`);
+      if (v.cancelada) {
+        if (modo === 'seguimiento') v.clinicaId = '';
+        else if (!conClinicas) v.clinicaId = clinicaDe(v.pacienteId);
+        Object.assign(v, { seguimiento: modo === 'seguimiento', importe: 0, comision: 0, irpfPct: 0, irpf: 0, pagado: true, metodo: '' });
+      } else if (modo === 'seguimiento') {
         Object.assign(v, { seguimiento: true, clinicaId: '', importe: 0, comision: 0, irpfPct: 0, irpf: 0, pagado: true, metodo: '' });
       } else {
         if (!(v.importe > 0)) throw new Error('Escribe el importe');
@@ -185,7 +199,7 @@ export function formSesion(s, preset = {}) {
   //  - fuente 'clinica': % y comisión salen de la clínica (sesión nueva, o al cambiar paciente/clínica).
   //  - fuente 'pct': se escribió el %; al cambiar el bruto se recalcula la comisión con ese %.
   //  - fuente 'com': se escribió la comisión (o es una sesión guardada); al cambiar el bruto se recalcula el %.
-  const { importe, pctElla, comision, irpfPct, fecha, pagado, notas } = form.elements;
+  const { importe, pctElla, comision, irpfPct, fecha, pagado, notas, cancelada } = form.elements;
   const selClinica = form.elements.clinicaId;
   const nota = form.querySelector('[data-note=resumen]');
   const titulo = form.querySelector('h3');
@@ -196,10 +210,12 @@ export function formSesion(s, preset = {}) {
 
   const aplicarModo = () => {
     const modo = modoDe(pidActual());
-    const conDinero = modo !== 'seguimiento';
+    mostrar(form, 'cancelada', modo !== 'empresa');
+    const anulada = modo !== 'empresa' && cancelada.checked;
+    const conDinero = modo !== 'seguimiento' && !anulada;
     for (const f of ['importe', 'irpfPct', 'metodo', 'pagado']) mostrar(form, f, conDinero);
-    mostrar(form, 'comision', modo === 'particular');
-    mostrar(form, 'pctElla', modo === 'particular');
+    mostrar(form, 'comision', modo === 'particular' && conDinero);
+    mostrar(form, 'pctElla', modo === 'particular' && conDinero);
     if (selClinica) mostrar(form, 'clinicaId', modo === 'particular');
     nota.hidden = !conDinero;
     ponerEtiqueta(form, 'importe', modo === 'empresa' ? 'Importe a cobrar (€)' : 'Bruto (€)');
@@ -215,7 +231,7 @@ export function formSesion(s, preset = {}) {
   const seguimientoDelMes = () => seguimientoDeEmpresa(d, pidActual(), fecha.value.slice(0, 7));
   const recalc = () => {
     const modo = aplicarModo();
-    if (modo === 'seguimiento') return;
+    if (modo === 'seguimiento' || (modo === 'particular' && cancelada.checked)) return;
     const c = modo === 'particular' ? clinicaActual() : null;
     const bruto = num(importe.value);
     if (modo === 'particular') {
@@ -228,9 +244,21 @@ export function formSesion(s, preset = {}) {
     const com = modo === 'particular' ? num(comision.value) : 0;
     const irpf = irpfDe(bruto, num(irpfPct.value));
     const nSeg = seguimientoDelMes();
-    const origen = modo === 'empresa' ? `${nSeg} ${nSeg === 1 ? 'sesión' : 'sesiones'} de seguimiento en ${nombreMes(fecha.value.slice(0, 7) || today().slice(0, 7))}`
+    const origen = modo === 'empresa' ? `${nSeg} ${nSeg === 1 ? 'sesión' : 'sesiones'} de seguimiento en ${nombreMes(fecha.value.slice(0, 7) || today().slice(0, 7))}${textoCanceladas(seguimientoDeEmpresa(d, pidActual(), fecha.value.slice(0, 7), true))}`
       : c ? `${esc(c.nombre)}: ella ${money(bruto - com)} · clínica ${money(com)}` : 'Particular: sin comisión';
     nota.innerHTML = `${origen}${irpf ? ` · IRPF ${money(irpf)}` : ''} · <strong>Neto ${money(bruto - com - irpf)}</strong>`;
+  };
+  cancelada.onchange = () => {
+    // Al desmarcarla en una sesión guardada sin importe se proponen los valores de una sesión nueva.
+    if (!cancelada.checked && s?.cancelada && !num(importe.value)) {
+      const id = pidActual();
+      importe.value = fmtNum(ultimoImporte(id) ?? '');
+      irpfPct.value = fmtNum(getPaciente(id)?.irpf || 0);
+      pagado.checked = false;
+      form.elements.metodo.value = METODOS[0];
+      fuente = 'clinica';
+    }
+    recalc();
   };
   importe.oninput = recalc;
   irpfPct.oninput = recalc;
@@ -261,6 +289,6 @@ export function formSesion(s, preset = {}) {
 
 // Importe de la última sesión del paciente, como sugerencia para la siguiente.
 export function ultimoImporte(pid) {
-  const ult = store.data.sesiones.filter((x) => x.pacienteId === pid).sort((a, b) => a.fecha.localeCompare(b.fecha)).at(-1);
+  const ult = store.data.sesiones.filter((x) => x.pacienteId === pid && !x.cancelada).sort((a, b) => a.fecha.localeCompare(b.fecha)).at(-1);
   return ult?.importe ?? null;
 }

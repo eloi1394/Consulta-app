@@ -7,6 +7,7 @@
 //  - Gastos periódicos: los cargos ya apuntados se quedan como gastos normales.
 //  - Si se borra o cambia alguna factura, hay que renumerar las posteriores (sin huecos): aplicarBorrado lo indica y
 //    lo hace quien lo llama (así simularNumeracion puede calcular qué números cambiarían).
+// Eliminar un paciente suelto (formulario de Editar) sí permite llevarse sus sesiones y cuestionarios: `planPaciente`.
 import { quitarSesionDeFactura, borrarFacturaEn } from './facturas.js';
 
 export const LISTAS = ['sesiones', 'pacientes', 'clinicas', 'ingresos', 'gastos', 'recurrentes', 'facturas', 'cuestionarios'];
@@ -34,6 +35,25 @@ export function planBorrado(d, ids) {
     .map((id) => d.facturas.find((f) => f.id === id)).filter(Boolean);
   const total = LISTAS.reduce((a, k) => a + borrar[k].length, 0);
   return { borrar, bloqueados, facturasTocadas, total };
+}
+
+// Eliminar un paciente con todo lo suyo (p. ej. uno de prueba). No se puede si tiene sesiones facturadas en la app o, si es
+// una empresa, pacientes atendidos a través de ella: entonces `motivo` dice por qué. `facturadasAntes`: sesiones con el
+// número de una factura de la app anterior en sus notas ("Factura P2600012"), para avisar.
+export function planPaciente(d, id) {
+  const sesiones = (d.sesiones ?? []).filter((s) => s.pacienteId === id);
+  const cuestionarios = (d.cuestionarios ?? []).filter((c) => c.pacienteId === id);
+  const enFactura = sesiones.some((s) => s.facturaId) || (d.facturas ?? []).some((f) => f.cliente?.id === id);
+  const motivo = d.pacientes.some((x) => x.empresaId === id) ? 'Hay pacientes atendidos a través de esta empresa.'
+    : enFactura ? 'Tiene facturas emitidas. Desmarca "Activo" para archivarlo en lugar de eliminarlo.' : '';
+  return { id, motivo, sesiones, cuestionarios, facturadasAntes: sesiones.filter((s) => /Factura [A-Z]+\d{7}/.test(s.notas || '')).length };
+}
+export function borrarPaciente(d, id) {
+  const { motivo } = planPaciente(d, id);
+  if (motivo) throw new Error(motivo);
+  d.sesiones = d.sesiones.filter((s) => s.pacienteId !== id);
+  d.cuestionarios = (d.cuestionarios ?? []).filter((c) => c.pacienteId !== id);
+  d.pacientes = d.pacientes.filter((p) => p.id !== id);
 }
 
 // Aplica el plan. Usa solo los ids, así sirve igual con los datos reales o con una copia (simularNumeracion).

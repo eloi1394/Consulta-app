@@ -1,7 +1,8 @@
 // Cálculos de dinero: totales por mes, IRPF y provisión trimestral para Hacienda. Sin código de interfaz.
 //
 // Por mes 'YYYY-MM' se acumula:
-//  n            sesiones de pacientes (incluidas las de seguimiento, que no tienen importe; no cuentan los cobros a empresas)
+//  n            sesiones de pacientes (incluidas las de seguimiento y las canceladas, que no tienen importe; no cuentan los
+//               cobros a empresas)
 //  programadas / previsto   sesiones futuras (fecha posterior a hoy) aún sin cobrar: nº e importe. No cuentan en nada más
 //               (ni en n, bruto ni pendiente) hasta que llega su fecha. Si se cobran por adelantado, cuentan como cobradas.
 //  bruto        importe de sesiones y cobros a empresas (cobrados o no)
@@ -21,24 +22,83 @@ export const provisionCfg = (d) => ({ ...PROVISION_DEF, ...(d.ajustes?.provision
 const pad = (n) => String(n).padStart(2, '0');
 const r2 = (n) => Math.round(n * 100) / 100;
 // Sesión programada: con fecha posterior a hoy y sin cobrar (o de seguimiento, que no se cobra). Aún no ha ocurrido.
-export const esProgramada = (s, hoy) => s.fecha > hoy && (!s.pagado || !!s.seguimiento);
+export const esProgramada = (s, hoy) => s.fecha > hoy && !s.cancelada && (!s.pagado || !!s.seguimiento);
 export const irpfDe = (importe, pct) => r2(((importe || 0) * (pct || 0)) / 100);
 
 // Sesiones de seguimiento de los pacientes que se atienden a través de una empresa (p.empresaId), opcionalmente de un
-// mes 'YYYY-MM'. Sirve para cuadrar el cobro mensual de la empresa con las sesiones hechas.
-export function seguimientoDeEmpresa(d, empresaId, ym = '') {
+// mes 'YYYY-MM'. Sirve para cuadrar el cobro mensual de la empresa con las sesiones del mes. Cuentan también las
+// canceladas; con `soloCanceladas` se cuentan solo esas.
+export function seguimientoDeEmpresa(d, empresaId, ym = '', soloCanceladas = false) {
   const ids = new Set(d.pacientes.filter((p) => p.empresaId === empresaId).map((p) => p.id));
-  return d.sesiones.filter((s) => s.seguimiento && ids.has(s.pacienteId) && s.fecha.startsWith(ym)).length;
+  return d.sesiones.filter((s) => s.seguimiento && (!soloCanceladas || s.cancelada) && ids.has(s.pacienteId) && s.fecha.startsWith(ym)).length;
 }
 
 // Recuento para la lista de Pacientes:
-//  sesiones  empresa: las de seguimiento de sus pacientes. Paciente: las suyas (con o sin importe).
+//  sesiones  empresa: las de seguimiento de sus pacientes. Paciente: las suyas (con o sin importe, también las canceladas).
 //  cobros    lo que se le cobra: en una empresa, sus cobros mensuales; en un paciente, sus sesiones con importe
-//            (las de seguimiento no se cobran). En un paciente particular coincide con las sesiones.
+//            (las de seguimiento y las canceladas no se cobran).
 export function recuentoPaciente(d, p) {
   const propias = d.sesiones.filter((s) => s.pacienteId === p.id);
   const cobros = propias.filter((s) => !s.seguimiento && (s.importe || 0) > 0).length;
   return { sesiones: p.tipo === 'empresa' ? seguimientoDeEmpresa(d, p.id) : propias.length, cobros };
+}
+
+// De quién viene una sesión o un cobro: id de la clínica, 'emp:<id>' (cobros a la empresa y seguimiento de sus pacientes) o '' (particular).
+const origenDe = (s, p) => (p?.tipo === 'empresa' ? `emp:${p.id}` : s.seguimiento && p?.empresaId ? `emp:${p.empresaId}` : s.clinicaId || '');
+
+// Para la pestaña Clínicas: { origen: { pacientes, n, movs } } de un periodo ('YYYY' o 'YYYY-MM').
+//  pacientes: activos ahora (la empresa no es paciente de nadie); n: sesiones, sin contar los cobros mensuales; movs: sesiones y cobros, para los importes.
+export function porOrigen(d, periodo) {
+  const res = {};
+  const de = (k) => (res[k] ??= { pacientes: 0, n: 0, movs: [] });
+  const pac = new Map(d.pacientes.map((p) => [p.id, p]));
+  for (const p of d.pacientes) if (p.activo && p.tipo !== 'empresa') de(p.empresaId ? `emp:${p.empresaId}` : p.clinicaId || '').pacientes += 1;
+  for (const s of d.sesiones) {
+    if (!s.fecha.startsWith(periodo)) continue;
+    const p = pac.get(s.pacienteId);
+    const o = de(origenDe(s, p));
+    o.movs.push(s);
+    if (p?.tipo !== 'empresa') o.n += 1;
+  }
+  return res;
+}
+
+// Desglose de un año para Histórico: { 'YYYY-MM': { origenes: { clave: { n, cobros, bruto, comisiones } }, gastos: { categoría: € } } }
+//  clave: id de la clínica, 'emp:<id>' (empresa) o '' (particular).
+//  n: sesiones, también las canceladas (en una empresa, las de seguimiento de sus pacientes); cobros: cobros mensuales a la empresa.
+// No cuentan las programadas. La provisión para Hacienda no es un gasto: no está aquí.
+export function desglosePorMes(d, anio, hoy) {
+  const res = {};
+  const mes = (f) => (res[f.slice(0, 7)] ??= { origenes: {}, gastos: {} });
+  const pac = new Map((d.pacientes ?? []).map((p) => [p.id, p]));
+  for (const s of d.sesiones ?? []) {
+    if (!s.fecha.startsWith(`${anio}-`) || esProgramada(s, hoy)) continue;
+    const p = pac.get(s.pacienteId);
+    const empresa = p?.tipo === 'empresa';
+    const clave = origenDe(s, p);
+    const o = (mes(s.fecha).origenes[clave] ??= { n: 0, cobros: 0, bruto: 0, comisiones: 0 });
+    if (empresa) o.cobros += 1; else o.n += 1;
+    o.bruto += s.importe || 0; o.comisiones += s.comision || 0;
+  }
+  for (const g of d.gastos ?? []) {
+    if (!g.fecha.startsWith(`${anio}-`)) continue;
+    const x = mes(g.fecha).gastos;
+    const cat = g.categoria || 'Sin categoría';
+    x[cat] = r2((x[cat] || 0) + (g.importe || 0));
+  }
+  return res;
+}
+
+// Total del año por origen: la suma de desglosePorMes, para que las dos tablas de Histórico cuadren.
+export function desglosePorAnio(d, anio, hoy) {
+  const res = {};
+  for (const { origenes } of Object.values(desglosePorMes(d, anio, hoy))) {
+    for (const [clave, o] of Object.entries(origenes)) {
+      const t = (res[clave] ??= { n: 0, cobros: 0, bruto: 0, comisiones: 0 });
+      for (const k in t) t[k] += o[k];
+    }
+  }
+  return res;
 }
 
 export const nuevoAgr = () => ({

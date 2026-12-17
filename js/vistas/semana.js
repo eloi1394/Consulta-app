@@ -37,11 +37,11 @@ export function viewSemana() {
   const tarjeta = (s) => {
     const p = getPaciente(s.pacienteId);
     const prog = esProgramada(s, hoy);
-    const estado = s.seguimiento ? '' : prog ? '<span class="tag prog">programada</span>'
+    const estado = s.cancelada ? '<span class="tag">cancelada</span>' : s.seguimiento ? '' : prog ? '<span class="tag prog">programada</span>'
       : s.pagado ? '<span class="tag ok">cobrada</span>' : '<span class="tag warn">pendiente</span>';
     const origen = esEmpresa(p) ? 'cobro mensual' : s.seguimiento ? `vía ${esc(nombrePaciente(p?.empresaId))}` : esc(nombreClinica(s.clinicaId) || 'Particular');
     return `
-      <button class="cita ${s.seguimiento ? 'seguimiento' : ''} ${prog ? 'programada' : ''}" data-action="editar-sesion" data-id="${s.id}">
+      <button class="cita ${s.seguimiento ? 'seguimiento' : ''} ${prog ? 'programada' : ''} ${s.cancelada ? 'cancelada' : ''}" data-action="editar-sesion" data-id="${s.id}">
         <span class="cita-hora">${s.hora ? esc(s.hora) : '<span class="muted">sin hora</span>'}</span>
         <strong>${esc(p?.nombre ?? '—')}</strong>
         <span class="cita-meta">${origen}${s.importe ? ` · ${money(s.importe)}` : ''}</span>

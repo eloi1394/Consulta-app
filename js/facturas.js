@@ -8,6 +8,9 @@
 //            rectificaA, rectificaNumero, anuladaPor, motivo, emisor:{…}, cliente:{…} | null,
 //            lineas:[{ sesionId, fecha, concepto, importe }], base, irpfPct, irpf, total, notas, creado }
 //
+// SERIES: completas a pacientes `serie` (P), completas a empresas `serieEmpresa` (F), simplificadas `serieSimpl` (S) y las
+// rectificativas de cada tipo (R, RS). Las facturas ya emitidas conservan la serie con la que se crearon.
+//
 // FACTURA SIMPLIFICADA (RD 1619/2012, arts. 4 y 7): `simplificada: true`. Solo para particulares, hasta 400 € (IVA
 // incluido) y sin retención de IRPF. Serie propia (obligatorio si en el mismo año hay simplificadas y completas) y sus
 // rectificativas en otra serie propia. No exige los datos del destinatario: el nombre/NIF del paciente es opcional.
@@ -18,7 +21,7 @@ export const FACTURACION_DEF = {
   nombre: '', nif: '', direccion: '', iban: '', banco: '',
   concepto: 'Sesión de psicología',
   exencion: 'Factura exenta de IVA (art. 20.Uno.3º de la Ley 37/1992 del IVA)',
-  serie: 'P', serieRect: 'R', serieSimpl: 'S', serieRectSimpl: 'RS', minimo: {},
+  serie: 'P', serieEmpresa: 'F', serieRect: 'R', serieSimpl: 'S', serieRectSimpl: 'RS', minimo: {},
   porDefecto: 'completa', // tipo de factura que se propone a los particulares: 'completa' | 'simplificada'
 };
 export const MAX_SIMPLIFICADA = 400;
@@ -124,17 +127,17 @@ export function problemasFactura(d, cliente, sesiones, { simplificada = false } 
   return p;
 }
 
-// Serie de una factura nueva según su tipo.
-export const serieDe = (cfg, { simplificada = false, rectificativa = false } = {}) => (rectificativa
+// Serie de una factura nueva según su tipo y si el cliente es una empresa.
+export const serieDe = (cfg, { simplificada = false, rectificativa = false, empresa = false } = {}) => (rectificativa
   ? (simplificada ? cfg.serieRectSimpl : cfg.serieRect)
-  : (simplificada ? cfg.serieSimpl : cfg.serie));
+  : (simplificada ? cfg.serieSimpl : empresa ? cfg.serieEmpresa : cfg.serie));
 
 // Crea la factura (no la guarda): copia de emisor, cliente y sesiones en este momento.
 // Simplificada: `conCliente` decide si se ponen el nombre y el NIF del paciente (no son obligatorios).
 export function crearFactura(d, { cliente, sesiones, fecha, notas = '', id, creado, simplificada = false, conCliente = true }) {
   const cfg = facturacionCfg(d);
   const anio = fecha.slice(0, 4);
-  const serie = serieDe(cfg, { simplificada });
+  const serie = serieDe(cfg, { simplificada, empresa: cliente.tipo === 'empresa' });
   const { n, numero } = siguienteNumero(d, serie, anio, fecha);
   const lineas = sesiones.slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).map((s) => ({
     sesionId: s.id, fecha: s.fecha, importe: r2(s.importe || 0),

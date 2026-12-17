@@ -41,7 +41,7 @@ export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'ju
 export const nombreMes = (ym) => { const [y, m] = ym.split('-'); return `${MESES[Number(m) - 1]} ${y}`; };
 
 export const METODOS = ['Transferencia', 'Bizum', 'Efectivo', 'Tarjeta'];
-export const CATEGORIAS_INGRESO = ['Talleres y charlas', 'Docencia', 'Supervisión', 'Colaboraciones', 'Otros'];
+export const CATEGORIAS_INGRESO = ['Talleres y charlas', 'Docencia', 'Supervisión', 'Colaboraciones', 'Prestaciones', 'Otros'];
 export const CATEGORIAS = ['Cuota autónomos', 'Colegio profesional', 'Alquiler consulta', 'Seguro RC', 'Formación', 'Supervisión', 'Material', 'Software', 'Gestoría', 'Otros'];
 
 export const ui = { view: 'resumen', periodo: 'mes', mes: today().slice(0, 7), anio: today().slice(0, 4), histModo: 'anio', sel: new Set(), buscarPaciente: '', filtroPaciente: '', filtroClinica: '' };

@@ -1,6 +1,7 @@
 // Pestañas Pacientes y Ficha del paciente (historial y notas de seguimiento).
 import { comisionDe } from '../store.js';
 import { esProgramada, recuentoPaciente } from '../calculos.js';
+import { planPaciente, borrarPaciente } from '../borrado.js';
 import {
   store, money, today, fmtDate, esc, num, sum, uid, byName,
   getPaciente, nombrePaciente, esEmpresa, empresas, getClinica, nombreClinica, fmtNum, ui,
@@ -16,6 +17,7 @@ export function viewFicha() {
   const p = getPaciente(ui.fichaId);
   if (!p) { ui.view = 'pacientes'; return viewPacientes(); }
   const ses = d.sesiones.filter((s) => s.pacienteId === p.id).sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creado || '').localeCompare(a.creado || ''));
+  const nCanc = ses.filter((s) => s.cancelada).length;
   const conImporte = ses.filter((s) => s.importe > 0);
   const cobrado = sum(conImporte.filter((s) => s.pagado));
   const pendiente = sum(conImporte.filter((s) => !s.pagado && !esProgramada(s, today())));
@@ -25,7 +27,7 @@ export function viewFicha() {
 
   const fila = (s) => {
     const f = getFactura(s.facturaId);
-    const meta = s.seguimiento ? '<span class="muted">seguimiento</span>'
+    const meta = s.cancelada ? '<span class="tag">cancelada</span>' : s.seguimiento ? '<span class="muted">seguimiento</span>'
       : `${money(s.importe)} · <span class="${s.pagado || esProgramada(s, today()) ? '' : 'warn-text'}">${s.pagado ? 'cobrada' : esProgramada(s, today()) ? 'programada' : 'pendiente'}</span>${f ? ` · <a href="#" data-action="ver-factura" data-id="${f.id}">${esc(f.numero)}</a>` : ''}`;
     return `
     <div class="ses-ficha">
@@ -46,7 +48,7 @@ export function viewFicha() {
     <button class="primary" data-action="nueva-sesion-ficha" data-id="${p.id}">${esEmpresa(p) ? '+ Cobro mensual' : '+ Nueva sesión'}</button>
   </div>
   <div class="kpis">
-    ${kpi(esEmpresa(p) ? 'Cobros' : 'Sesiones', ses.length)}
+    ${kpi(esEmpresa(p) ? 'Cobros' : 'Sesiones', `${ses.length}${nCanc ? ` <small class="muted">${nCanc} ${nCanc === 1 ? 'cancelada' : 'canceladas'}</small>` : ''}`)}
     ${kpi('Primera', fmtDate(ses.at(-1)?.fecha) || '—')}
     ${kpi('Última', fmtDate(ses[0]?.fecha) || '—')}
     ${conImporte.length ? kpi('Cobrado', money(cobrado)) : ''}
@@ -202,14 +204,15 @@ export function formPaciente(p, preset = {}) {
       });
     },
     onDelete: p && (() => {
-      if (d.sesiones.some((s) => s.pacienteId === p.id)) {
-        throw new Error('Tiene sesiones registradas. Desmarca "Activo" para archivarlo en lugar de eliminarlo.');
-      }
-      if (d.pacientes.some((x) => x.empresaId === p.id)) throw new Error('Hay pacientes atendidos a través de esta empresa.');
-      if (d.cuestionarios.some((c) => c.pacienteId === p.id)) {
-        throw new Error('Tiene cuestionarios registrados. Desmarca "Activo" para archivarlo, o borra antes sus cuestionarios.');
-      }
-      return store.update((dd) => { dd.pacientes = dd.pacientes.filter((x) => x.id !== p.id); });
+      const plan = planPaciente(d, p.id);
+      if (plan.motivo) throw new Error(plan.motivo);
+      const nS = plan.sesiones.length, nC = plan.cuestionarios.length;
+      const partes = [nS && `${nS} ${esEmpresa(p) ? (nS === 1 ? 'cobro' : 'cobros') : (nS === 1 ? 'sesión (con sus notas)' : 'sesiones (con sus notas)')}`,
+        nC && `${nC} ${nC === 1 ? 'cuestionario' : 'cuestionarios'}`].filter(Boolean);
+      if (partes.length && !confirm(`Se borrarán definitivamente "${p.nombre}" y todo lo suyo: ${partes.join(' y ')}. También dejarán de contar en los totales.\n\n`
+        + (plan.facturadasAntes ? `OJO: ${plan.facturadasAntes} ${plan.facturadasAntes === 1 ? 'sesión tiene' : 'sesiones tienen'} factura de la app anterior.\n\n` : '')
+        + 'Si es un paciente real, es mejor archivarlo (desmarca "Activo").\n\nNo se puede deshacer. ¿Borrarlo todo?')) throw new Error('No se ha borrado nada.');
+      return store.update((dd) => borrarPaciente(dd, p.id));
     }),
   });
   const { tipo, irpf } = form.elements;

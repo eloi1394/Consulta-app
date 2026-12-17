@@ -1,5 +1,5 @@
 // Pruebas de js/calculos.js y de la migración a schema 4. Ejecutar: node tests/test_calculos.mjs
-import { agregarPorMes, calcularProvision, finTrimestre, irpfDe, sumarAgr, PROVISION_DEF, esProgramada, seguimientoDeEmpresa, recuentoPaciente } from '../js/calculos.js';
+import { agregarPorMes, calcularProvision, finTrimestre, irpfDe, sumarAgr, PROVISION_DEF, esProgramada, seguimientoDeEmpresa, recuentoPaciente, desglosePorMes, desglosePorAnio, porOrigen } from '../js/calculos.js';
 import { migrar, comisionDe, comisionPct } from '../js/store.js';
 
 let fallos = 0;
@@ -144,6 +144,58 @@ ok(JSON.stringify(d) === antes, 'migrar dos veces no cambia nada');
   ok(rp.sesiones === 3 && rp.cobros === 2, 'particular: cuenta sus sesiones; solo las de pago como cobros');
   const ra = recuentoPaciente(dd, a);
   ok(ra.sesiones === 2 && ra.cobros === 0, 'paciente vía empresa: sus sesiones, ningún cobro propio');
+}
+
+// --- sesiones canceladas y desglose por mes
+{
+  const dd = {
+    ajustes: { provision: { activo: false } }, ingresos: [],
+    pacientes: [{ id: 'E', tipo: 'empresa' }, { id: 'A', tipo: 'particular', empresaId: 'E' }, { id: 'P', tipo: 'particular' }],
+    sesiones: [
+      { id: '1', pacienteId: 'P', clinicaId: 'K', fecha: '2026-06-01', importe: 60, comision: 20, pagado: true },
+      { id: '2', pacienteId: 'P', clinicaId: 'K', fecha: '2026-06-08', importe: 0, comision: 0, pagado: true, cancelada: true },
+      { id: '3', pacienteId: 'P', clinicaId: '', fecha: '2026-07-08', importe: 70, pagado: false },
+      { id: '4', pacienteId: 'A', fecha: '2026-06-02', importe: 0, pagado: true, seguimiento: true },
+      { id: '5', pacienteId: 'A', fecha: '2026-06-09', importe: 0, pagado: true, seguimiento: true, cancelada: true },
+      { id: '6', pacienteId: 'E', fecha: '2026-06-30', importe: 400, pagado: true },
+      { id: '7', pacienteId: 'P', clinicaId: 'K', fecha: '2026-12-30', importe: 60, pagado: false },
+    ],
+    gastos: [{ fecha: '2026-06-05', categoria: 'Formación', importe: 50 }, { fecha: '2026-06-06', categoria: 'Formación', importe: 25.5 }, { fecha: '2025-06-06', categoria: 'Otros', importe: 9 }],
+  };
+  const hoy = '2026-12-15';
+  const jun = agregarPorMes(dd, hoy).porMes['2026-06'];
+  ok(jun.n === 4 && jun.bruto === 460 && jun.cobrado === 460, 'canceladas: cuentan en las sesiones del mes, no en el dinero');
+  const r = recuentoPaciente(dd, dd.pacientes[2]);
+  ok(r.sesiones === 4 && r.cobros === 3, 'canceladas: sí cuentan en las sesiones del paciente, no en sus cobros');
+  ok(seguimientoDeEmpresa(dd, 'E', '2026-06') === 2 && seguimientoDeEmpresa(dd, 'E', '2026-06', true) === 1, 'canceladas: cuentan en las sesiones de la empresa y se saben cuántas son');
+  ok(!esProgramada({ fecha: '2027-01-01', pagado: true, seguimiento: true, cancelada: true }, hoy), 'una cancelada futura no es programada');
+  const x = desglosePorMes(dd, '2026', hoy);
+  ok(Object.keys(x).sort().join() === '2026-06,2026-07', 'desglose: solo meses con datos, sin programadas ni otros años');
+  ok(JSON.stringify(x['2026-06'].origenes.K) === '{"n":2,"cobros":0,"bruto":60,"comisiones":20}', 'desglose: clínica');
+  ok(JSON.stringify(x['2026-06'].origenes['emp:E']) === '{"n":2,"cobros":1,"bruto":400,"comisiones":0}', 'desglose: empresa = seguimiento + cobro');
+  const a = desglosePorAnio(dd, '2026', hoy);
+  ok(a['emp:E'].n === Object.values(x).reduce((t, m) => t + (m.origenes['emp:E']?.n ?? 0), 0) && a['emp:E'].n >= 2 && a['emp:E'].cobros === 1, 'desglose anual: las sesiones de la empresa son las de seguimiento, no los cobros');
+  ok(x['2026-07'].origenes[''].bruto === 70 && x['2026-06'].gastos['Formación'] === 75.5, 'desglose: particular y gastos por categoría');
+}
+
+// --- pestaña Clínicas: cada empresa en su fila, fuera de Particular
+{
+  const dd = {
+    pacientes: [{ id: 'E', tipo: 'empresa', activo: true }, { id: 'pe', empresaId: 'E', activo: true }, { id: 'pk', clinicaId: 'K', activo: true },
+      { id: 'pp', activo: true }, { id: 'viejo', activo: false }],
+    sesiones: [
+      { pacienteId: 'E', fecha: '2026-06-30', importe: 400 },
+      { pacienteId: 'pe', fecha: '2026-06-01', importe: 0, seguimiento: true },
+      { pacienteId: 'pe', fecha: '2026-06-08', importe: 0, seguimiento: true, cancelada: true },
+      { pacienteId: 'pk', clinicaId: 'K', fecha: '2026-06-02', importe: 60 },
+      { pacienteId: 'pp', fecha: '2026-06-03', importe: 70 },
+      { pacienteId: 'pp', fecha: '2026-07-03', importe: 70 },
+    ],
+  };
+  const o = porOrigen(dd, '2026-06');
+  const ver = (k) => `${o[k].pacientes}/${o[k].n}/${o[k].movs.reduce((a, s) => a + s.importe, 0)}`;
+  ok(ver('emp:E') === '1/2/400', 'clínicas: la empresa cuenta sus pacientes y sesiones, y el cobro solo suma importe');
+  ok(ver('') === '1/1/70' && ver('K') === '1/1/60', 'clínicas: particular y clínica sin nada de la empresa');
 }
 
 console.log(fallos ? `\n${fallos} FALLOS` : '\nTODO OK');

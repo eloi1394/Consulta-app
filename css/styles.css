@@ -144,6 +144,8 @@ td small.down { color: var(--warn); }
 .kpi small.up { color: var(--ok); }
 .kpi small.down { color: var(--warn); }
 table.historico tr.vacio td { color: var(--muted); }
+table.desglose td { vertical-align: top; }
+table.desglose tfoot .small { font-weight: 400; }
 table.historico tr.subtotal td { background: #f3f2ed; font-weight: 600; border-bottom: 2px solid var(--line); }
 tr.actual td { background: var(--accent-soft); }
 
@@ -238,6 +240,8 @@ th.orden.desc::after { content: ' ▼'; font-size: .7em; }
 .cita .tag { margin-top: .15rem; }
 .cita.programada { border-left-color: #6b8bb0; }
 .cita.programada .cita-hora { color: #3c5a7a; }
+.cita.cancelada { border-left-color: var(--line); background: #fbfaf7; opacity: .75; }
+.cita.cancelada strong { text-decoration: line-through; }
 .cita.seguimiento { border-left-color: var(--line); background: #fbfaf7; }
 .dia .anadir { justify-self: stretch; color: var(--muted); }
 .dia .anadir:hover { color: var(--accent); }

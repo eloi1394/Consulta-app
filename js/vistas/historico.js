@@ -1,8 +1,8 @@
 // Pestaña Histórico: año a año, mes a mes y gráfico de neto.
-import { agregarPorMes, nuevoAgr, cerrarAgr, sumarAgr } from '../calculos.js';
+import { agregarPorMes, nuevoAgr, cerrarAgr, sumarAgr, desglosePorMes, desglosePorAnio } from '../calculos.js';
 import {
   store, money, pad, today, esc, MESES, ui, kpi,
-  HEAD_DINERO, colsDinero, NOTA_NETO, MES_CORTO, claveOrigen, nombreOrigen,
+  HEAD_DINERO, colsDinero, NOTA_NETO, MES_CORTO, nombreOrigen,
 } from './comun.js';
 
 // ---------- histórico ----------
@@ -11,13 +11,8 @@ import {
 export function agregados() {
   const d = store.data;
   const { porMes } = agregarPorMes(d, today());
-  const porClinica = {};
-  for (const s of d.sesiones) {
-    if (!(s.importe > 0)) continue; // las de seguimiento no tienen importe
-    const c = ((porClinica[s.fecha.slice(0, 4)] ??= {})[claveOrigen(s)] ??= { n: 0, bruto: 0, comisiones: 0 });
-    c.n += 1; c.bruto += s.importe || 0; c.comisiones += s.comision || 0;
-  }
   const anios = [...new Set([...Object.keys(porMes).map((k) => k.slice(0, 4)), today().slice(0, 4)])].sort();
+  const porClinica = Object.fromEntries(anios.map((y) => [y, desglosePorAnio(d, y, today())]));
   const delAnio = (y) => MES_CORTO.map((_, i) => cerrarAgr(porMes[`${y}-${pad(i + 1)}`] ?? nuevoAgr()));
   return { anios, delAnio, porClinica };
 }
@@ -125,6 +120,43 @@ export function viewHistoricoTodos({ anios, delAnio, porClinica }) {
   </section>` : ''}`;
 }
 
+// Desglose de un año: una fila por mes y una columna por clínica/empresa (lo que gana ella, sesiones, bruto y comisión),
+// más los gastos del mes por categoría.
+function seccionDesglose(y) {
+  const meses = desglosePorMes(store.data, y, today());
+  const yms = Object.keys(meses).sort();
+  if (!yms.length) return '';
+  const total = { origenes: {}, gastos: {} };
+  for (const ym of yms) {
+    for (const [k, o] of Object.entries(meses[ym].origenes)) {
+      const t = (total.origenes[k] ??= { n: 0, cobros: 0, bruto: 0, comisiones: 0 });
+      for (const c in t) t[c] += o[c];
+    }
+    for (const [k, v] of Object.entries(meses[ym].gastos)) total.gastos[k] = (total.gastos[k] || 0) + v;
+  }
+  const claves = Object.keys(total.origenes).sort((a, b) => total.origenes[b].bruto - total.origenes[a].bruto);
+  const celda = (o) => (!o ? '<td class="num muted">—</td>' : `<td class="num"><strong>${money(o.bruto - o.comisiones)}</strong>
+    <div class="muted small">${o.n} ${o.n === 1 ? 'sesión' : 'sesiones'}</div>
+    ${o.comisiones ? `<div class="muted small">${money(o.bruto)} − ${money(o.comisiones)}</div>` : ''}</td>`);
+  const celdaGastos = (g) => {
+    const cats = Object.entries(g).sort((a, b) => b[1] - a[1]);
+    return cats.length ? `<td class="num"><strong>${money(cats.reduce((a, [, v]) => a + v, 0))}</strong>
+      ${cats.map(([k, v]) => `<div class="muted small">${esc(k)} ${money(v)}</div>`).join('')}</td>` : '<td class="num muted">—</td>';
+  };
+  const fila = (x) => `${claves.map((k) => celda(x.origenes[k])).join('')}${celdaGastos(x.gastos)}`;
+  return `
+  <section class="card">
+    <h3>Clínicas, empresas y gastos, mes a mes</h3>
+    <div class="scroll"><table class="historico desglose">
+      <thead><tr><th></th>${claves.map((k) => `<th class="num">${esc(nombreOrigen(k))}</th>`).join('')}<th class="num">Gastos</th></tr></thead>
+      <tbody>${yms.map((ym) => `<tr class="clickable" data-action="ir-mes" data-id="${ym}"><td>${MESES[Number(ym.slice(5)) - 1]}</td>${fila(meses[ym])}</tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total ${y}</td>${fila(total)}</tr></tfoot>
+    </table></div>
+    <p class="muted small">En negrita, lo que ganas: bruto − comisión, esté cobrado o no y antes de IRPF. En las empresas, las sesiones son las de seguimiento de sus pacientes.
+      Las canceladas cuentan como sesión, sin importe; las programadas no cuentan hasta su fecha. Los gastos no incluyen la provisión para Hacienda.</p>
+  </section>`;
+}
+
 export function viewHistorico() {
   const agr = agregados();
   if (ui.histModo === 'todos') return viewHistoricoTodos(agr);
@@ -179,6 +211,7 @@ export function viewHistorico() {
     </table></div>
     <p class="muted small">Pulsa un mes para ver su resumen. La provisión se apunta en el último mes de cada trimestre. ${NOTA_NETO}</p>
   </section>
+  ${seccionDesglose(y)}
   <div class="grid2">
     <section class="card">
       <h3>Por clínica / empresa en ${y}</h3>

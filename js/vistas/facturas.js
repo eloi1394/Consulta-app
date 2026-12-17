@@ -114,7 +114,7 @@ export function formFactura(preset = {}) {
   const esSimpl = () => tipoFactura.value === 'simplificada';
   const pintarNumero = () => {
     const fecha = form.elements.fecha.value || today();
-    const serie = serieDe(facturacionCfg(d), { simplificada: esSimpl() });
+    const serie = serieDe(facturacionCfg(d), { simplificada: esSimpl(), empresa: esEmpresa(getPaciente(form.elements.clienteId.value)) });
     const cambios = simularNumeracion(d, (c) => c.facturas.push({ id: '_nueva', serie, anio: fecha.slice(0, 4), fecha, n: 1e9, tipo: 'ordinaria' }));
     numero.innerHTML = `Número: <strong>${esc(siguienteNumero(d, serie, fecha.slice(0, 4), fecha).numero)}</strong>`
       + (cambios.length ? `<br><span class="warn-text">Es anterior a otras facturas: ${esc(textoRenumeracion(cambios))}.</span>` : '');
@@ -154,7 +154,7 @@ export function formFactura(preset = {}) {
     cont.querySelector('[data-act=ninguna]')?.addEventListener('click', (e) => { e.preventDefault(); cont.querySelectorAll('[data-ses]').forEach((c) => { c.checked = false; }); recalc(); });
     recalc();
   };
-  setupCombo(form, 'clienteId', (id) => { preset = {}; pintarSesiones(id); });
+  setupCombo(form, 'clienteId', (id) => { preset = {}; pintarSesiones(id); pintarNumero(); });
   form.elements.fecha.onchange = pintarNumero;
   tipoFactura.onchange = () => { pintarNumero(); recalc(); };
   pintarNumero();

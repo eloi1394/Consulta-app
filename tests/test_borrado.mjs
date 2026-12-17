@@ -1,5 +1,5 @@
 // Pruebas del borrado en lote (js/borrado.js). Ejecutar: node tests/test_borrado.mjs
-import { planBorrado, aplicarBorrado as aplicar } from '../js/borrado.js';
+import { planBorrado, aplicarBorrado as aplicar, planPaciente, borrarPaciente } from '../js/borrado.js';
 import { crearFactura, crearRectificativa, renumerar, simularNumeracion } from '../js/facturas.js';
 import { migrar, emptyData } from '../js/store.js';
 
@@ -91,6 +91,22 @@ ok(d.facturas.length === 3 && num(d, 'f3') === 'P2600003', 'sin tocar facturas n
 // Ids que no existen (p. ej. borrados en otro equipo): no pasa nada
 d = datos();
 ok(planBorrado(d, ['no-existe']).total === 0, 'ids desconocidos se ignoran');
+
+// Eliminar un paciente con todo lo suyo
+{
+  const x = datos();
+  ok(/facturas emitidas/.test(planPaciente(x, 'p1').motivo), 'paciente con facturas: no se puede eliminar');
+  let lanzado = false;
+  try { borrarPaciente(x, 'p1'); } catch { lanzado = true; }
+  ok(lanzado && x.sesiones.length === 4 && x.pacientes.length === 3, 'y no se toca nada');
+  x.sesiones.push({ id: 't1', pacienteId: 'p3', fecha: '2026-01-02', importe: 60, facturaId: '', notas: 'Factura P2600012' }, { id: 't2', pacienteId: 'p3', fecha: '2026-01-03', importe: 60, facturaId: '' });
+  const pl = planPaciente(x, 'p3');
+  ok(!pl.motivo && pl.sesiones.length === 2 && pl.cuestionarios.length === 1 && pl.facturadasAntes === 1, 'paciente sin facturas: sesiones, cuestionarios y aviso de factura antigua');
+  borrarPaciente(x, 'p3');
+  ok(!x.pacientes.some((p) => p.id === 'p3') && x.sesiones.length === 4 && x.cuestionarios.length === 1 && x.facturas.length === 3, 'se borra con lo suyo y nada más');
+  x.pacientes.push({ id: 'e1', nombre: 'Empresa', tipo: 'empresa' }, { id: 'p9', nombre: 'Vía', tipo: 'particular', empresaId: 'e1' });
+  ok(/a través/.test(planPaciente(x, 'e1').motivo), 'empresa con pacientes: no se puede eliminar');
+}
 
 console.log(fallos ? `\n${fallos} FALLOS` : '\nTODO OK');
 process.exit(fallos ? 1 : 0);
