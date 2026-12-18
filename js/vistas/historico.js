@@ -17,6 +17,9 @@ export function agregados() {
   return { anios, delAnio, porClinica };
 }
 
+// Bruto general = sesiones + otros ingresos (p. ej. una prestación); si hay otros ingresos, se ve de dónde sale.
+const desgloseBruto = (t) => (t.otros ? `<small class="muted">${money(t.bruto)} sesiones + ${money(t.otros)} otros ingresos</small>` : '');
+
 export function variacion(actual, previo) {
   if (!previo) return '';
   const pct = Math.round(((actual - previo) / Math.abs(previo)) * 100);
@@ -89,8 +92,7 @@ export function viewHistoricoTodos({ anios, delAnio, porClinica }) {
   <div class="kpis">
     ${kpi('Años', anios.length)}
     ${kpi('Sesiones', tot.n)}
-    ${kpi('Bruto de sesiones', money(tot.bruto))}
-    ${tot.otros ? kpi('Otros ingresos', money(tot.otros)) : ''}
+    ${kpi('Bruto', `${money(tot.bruto + tot.otros)}${desgloseBruto(tot)}`)}
     ${kpi('Comisiones clínicas', money(tot.comisiones))}
     ${kpi('Gastos', money(tot.gastos))}
     ${kpi('IRPF retenido + provisión', money(tot.irpfRetenido + tot.provision))}
@@ -192,8 +194,7 @@ export function viewHistorico() {
   </div>
   <div class="kpis">
     ${kpi('Sesiones', `${tot.n}${variacion(tot.n, prev?.n)}`)}
-    ${kpi('Bruto de sesiones', `${money(tot.bruto)}${variacion(tot.bruto, prev?.bruto)}`)}
-    ${tot.otros ? kpi('Otros ingresos', `${money(tot.otros)}${variacion(tot.otros, prev?.otros)}`) : ''}
+    ${kpi('Bruto', `${money(tot.bruto + tot.otros)}${desgloseBruto(tot)}${variacion(tot.bruto + tot.otros, prev && prev.bruto + prev.otros)}`)}
     ${kpi('Comisiones clínicas', money(tot.comisiones))}
     ${kpi('Gastos', money(tot.gastos))}
     ${kpi('IRPF retenido + provisión', money(tot.irpfRetenido + tot.provision))}

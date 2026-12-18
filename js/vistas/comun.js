@@ -137,7 +137,7 @@ export const moverMes = (ym, delta) => {
   return `${Math.floor(t / 12)}-${pad((t % 12) + 1)}`;
 };
 // Columnas de dinero comunes a Resumen e Histórico.
-export const HEAD_DINERO = '<th class="num">Sesiones</th><th class="num">Bruto</th><th class="num">Comisiones</th><th class="num">Pendiente</th>'
+export const HEAD_DINERO = '<th class="num">Sesiones</th><th class="num">Bruto sesiones</th><th class="num">Comisiones</th><th class="num">Pendiente</th>'
   + '<th class="num">Otros ingr.</th><th class="num">IRPF ret.</th><th class="num">Gastos</th><th class="num">Provisión</th><th class="num">Neto</th>';
 export const colsDinero = (a) => `<td class="num">${a.n}</td><td class="num">${money(a.bruto)}</td><td class="num">${a.comisiones ? money(a.comisiones) : '—'}</td>
   <td class="num ${a.pendiente > 0 ? 'warn-text' : ''}">${a.pendiente ? money(a.pendiente) : '—'}</td>
