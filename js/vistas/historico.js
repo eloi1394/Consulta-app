@@ -89,7 +89,8 @@ export function viewHistoricoTodos({ anios, delAnio, porClinica }) {
   <div class="kpis">
     ${kpi('Años', anios.length)}
     ${kpi('Sesiones', tot.n)}
-    ${kpi('Bruto', money(tot.bruto))}
+    ${kpi('Bruto de sesiones', money(tot.bruto))}
+    ${tot.otros ? kpi('Otros ingresos', money(tot.otros)) : ''}
     ${kpi('Comisiones clínicas', money(tot.comisiones))}
     ${kpi('Gastos', money(tot.gastos))}
     ${kpi('IRPF retenido + provisión', money(tot.irpfRetenido + tot.provision))}
@@ -191,7 +192,8 @@ export function viewHistorico() {
   </div>
   <div class="kpis">
     ${kpi('Sesiones', `${tot.n}${variacion(tot.n, prev?.n)}`)}
-    ${kpi('Bruto', `${money(tot.bruto)}${variacion(tot.bruto, prev?.bruto)}`)}
+    ${kpi('Bruto de sesiones', `${money(tot.bruto)}${variacion(tot.bruto, prev?.bruto)}`)}
+    ${tot.otros ? kpi('Otros ingresos', `${money(tot.otros)}${variacion(tot.otros, prev?.otros)}`) : ''}
     ${kpi('Comisiones clínicas', money(tot.comisiones))}
     ${kpi('Gastos', money(tot.gastos))}
     ${kpi('IRPF retenido + provisión', money(tot.irpfRetenido + tot.provision))}
